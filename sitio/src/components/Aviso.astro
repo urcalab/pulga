@@ -1,0 +1,11 @@
+---
+/** Una notificación, con el mismo texto que manda la app. */
+interface Props { titulo: string; cuerpo: string; cuando?: string; class?: string }
+const { titulo, cuerpo, cuando, class: clase } = Astro.props;
+---
+
+<div class:list={['aviso', clase]}>
+  <img src="/icono-192.png" width="44" height="44" alt="" loading="lazy" />
+  <p><strong>{titulo}</strong><br />{cuerpo}</p>
+  {cuando && <span class="g">{cuando}</span>}
+</div>

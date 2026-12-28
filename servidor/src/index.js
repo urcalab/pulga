@@ -1,0 +1,355 @@
+// Sincroniza los teléfonos de una manada. Guarda contenido cifrado que no puede leer.
+// Las fichas de mascotas, que sí se leen, van aparte: ver fichas.js.
+
+import { limpiar } from './fichas.js'
+import { INVITACION } from './invitacion.js'
+
+export { Fichas } from './fichas.js'
+export { Mensajero } from './push.js'
+
+const FIRMAS_ANDROID = [
+  '11:E9:18:FE:6B:FA:27:3E:16:C5:CF:5A:BC:51:A2:C1:49:CA:AA:75:BF:89:2B:46:D3:31:64:15:05:4E:1A:1A',
+  '7D:C9:90:29:BB:D3:C2:F7:DC:6B:34:13:CA:C4:48:26:0E:7B:24:3E:2F:DD:B2:0C:C2:C1:74:91:C4:90:71:BD',
+  'D3:EE:04:DC:BF:D9:4E:D1:44:9A:C6:0D:80:67:65:D3:A3:C4:DC:0A:90:51:8F:4B:66:E0:66:23:0F:B3:EF:F9',
+  '94:AE:90:58:57:3E:C2:A5:A9:EA:E0:DB:7E:72:4D:E9:58:80:ED:E6:86:0E:50:71:06:7A:AD:B6:02:6F:0C:B7',
+]
+const ROLES = ['dueno', 'cuidador', 'veterinaria']
+const esId = (v) => typeof v === 'string' && /^[A-Za-z0-9-]{8,80}$/.test(v)
+// 32 bytes en base64url
+const esSecreto = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v)
+const SEMANA = 7 * 24 * 3600 * 1000
+const MAX_CONTENIDO = 1_500_000
+const MAX_PEDIDO = 4_000_000
+const MAX_MANADA = 50_000_000
+const MAX_CAMBIOS = 100
+const PAGINA = 200
+const MAX_AVISOS = 20
+const PAGINA_BYTES = 3_000_000
+
+class Falla extends Error {
+  constructor(estado, codigo) {
+    super(codigo)
+    this.estado = estado
+  }
+}
+const exigir = (ok, estado, codigo) => {
+  if (!ok) throw new Falla(estado, codigo)
+}
+const responder = (cuerpo, status = 200) =>
+  Response.json(cuerpo, { status, headers: { 'cache-control': 'no-store' } })
+
+async function huella(texto) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto))
+  return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function leer(pedido) {
+  const texto = await pedido.text()
+  exigir(texto.length <= MAX_PEDIDO, 413, 'muy-grande')
+  let json
+  try {
+    json = JSON.parse(texto)
+  } catch {}
+  exigir(json && typeof json === 'object' && !Array.isArray(json), 400, 'invalido')
+  return json
+}
+
+const ESQUEMA = `
+  CREATE TABLE miembros (
+    token TEXT PRIMARY KEY,         -- SHA-256 del token del teléfono
+    persona TEXT NOT NULL,
+    rol TEXT NOT NULL
+  );
+  CREATE TABLE invitaciones (
+    codigo TEXT PRIMARY KEY,        -- SHA-256 del código del enlace
+    persona TEXT NOT NULL,
+    rol TEXT NOT NULL,
+    vence INTEGER NOT NULL
+  );
+  -- Una versión por autor. Así lo que mande un cuidador nunca pisa lo de un dueño:
+  -- cada teléfono junta las versiones y decide según el rol de quien escribió.
+  CREATE TABLE registros (
+    id TEXT NOT NULL,
+    autor TEXT NOT NULL,
+    rol TEXT NOT NULL,
+    privado INTEGER NOT NULL,       -- 1: no se le entrega a un cuidador
+    seq INTEGER NOT NULL,
+    contenido TEXT NOT NULL,        -- cifrado con una clave que aquí nunca llega
+    PRIMARY KEY (id, autor)
+  );
+  CREATE UNIQUE INDEX registros_seq ON registros (seq);`
+
+// Aparte del esquema para que llegue también a las manadas que ya existían.
+const TELEFONOS = `
+  CREATE TABLE IF NOT EXISTS telefonos (
+    persona TEXT PRIMARY KEY,
+    plataforma TEXT NOT NULL,
+    destino TEXT NOT NULL           -- a dónde le mandan notificaciones Apple o Google
+  )`
+const esDestino = (plataforma, v) =>
+  typeof v === 'string' &&
+  (plataforma === 'android' ? /^[\w:-]{20,1000}$/ : /^[0-9a-f]{64,200}$/).test(v) &&
+  ['android', 'ios', 'ios-sandbox'].includes(plataforma)
+
+/** Una manada: su propia base, aparte de las demás. Atiende un pedido a la vez. */
+export class Manada {
+  constructor(ctx, env) {
+    this.ctx = ctx
+    this.env = env
+  }
+
+  sql(consulta, ...valores) {
+    return this.ctx.storage.sql.exec(consulta, ...valores).toArray()
+  }
+
+  /** Mientras nadie la cree no se escribe nada: probar ids al azar no ocupa espacio. */
+  existe() {
+    return this.sql("SELECT 1 FROM sqlite_master WHERE name = 'miembros'").length > 0
+  }
+
+  async fetch(pedido) {
+    return atrapar(async () => {
+      const accion = new URL(pedido.url).pathname.split('/')[4] ?? ''
+      const que = `${pedido.method} ${accion}`
+      const cuerpo = pedido.method === 'POST' ? await leer(pedido) : {}
+      const token = pedido.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
+      // Todas las huellas antes de tocar la base: desde aquí no hay esperas, así
+      // que dos teléfonos no pueden mezclarse a medio camino.
+      const h = {
+        token: esSecreto(token) ? await huella(token) : null,
+        codigo: esSecreto(cuerpo.codigo) ? await huella(cuerpo.codigo) : null,
+      }
+      exigir(h.token, 401, 'fuera')
+      const envios = []
+      const respuesta = this.ctx.storage.transactionSync(() => {
+        if (que === 'POST ') return this.crear(cuerpo, h)
+        exigir(this.existe(), que === 'POST entrar' ? 410 : 401, que === 'POST entrar' ? 'invitacion-vencida' : 'fuera')
+        this.sql(TELEFONOS)
+        if (que === 'POST entrar') return this.entrar(h)
+        const [yo] = this.sql('SELECT persona, rol FROM miembros WHERE token = ?', h.token)
+        // El teléfono lo entiende como «te sacaron de la manada».
+        exigir(yo, 401, 'fuera')
+        if (que === 'POST invitaciones') return this.invitar(yo, cuerpo, h)
+        if (que === 'POST sync') {
+          const r = this.sincronizar(yo, cuerpo)
+          envios.push(...this.porAvisar(yo, cuerpo, pedido.url.split('/')[5]))
+          return r
+        }
+        if (que === 'POST telefono') return this.telefono(yo, cuerpo)
+        if (que === 'DELETE miembros') return this.sacar(yo, pedido.url.split('/').at(-1))
+        throw new Falla(404, 'no-existe')
+      })
+      // La respuesta no espera a Apple ni a Google.
+      if (envios.length) this.ctx.waitUntil(this.avisar(envios))
+      return respuesta
+    })
+  }
+
+  /** Dónde recibe notificaciones esta persona. Sin destino, deja de recibirlas. */
+  telefono(yo, { plataforma, destino }) {
+    this.sql('DELETE FROM telefonos WHERE persona = ?', yo.persona)
+    if (destino != null) {
+      exigir(esDestino(plataforma, destino), 400, 'invalido')
+      this.sql('INSERT INTO telefonos VALUES (?, ?, ?)', yo.persona, plataforma, destino)
+    }
+    return responder({})
+  }
+
+  /**
+   * A los demás les llega la novedad, si les toca. Si no, una señal muda para que su teléfono se
+   * ponga al día y no recuerde algo que ya se hizo.
+   */
+  porAvisar(yo, { cambios = [], avisos = [] }, manada) {
+    if (!cambios.length && !avisos.length) return []
+    return this.sql(
+      `SELECT t.plataforma, t.destino, m.rol FROM telefonos t JOIN miembros m USING (persona)
+       WHERE persona <> ?`, yo.persona,
+    ).flatMap(({ rol, ...t }) => {
+      const suyos = avisos.filter((a) => rol === 'dueno' || (a.para === 'todos' && rol === 'cuidador'))
+      return suyos.length
+        ? suyos.map(({ id, contenido }) => ({ ...t, manada, aviso: { id, contenido } }))
+        : [{ ...t, manada }]
+    })
+  }
+
+  async avisar(envios) {
+    const r = await base(this.env.MENSAJERO, 'unico', new Request('https://pulga/', {
+      method: 'POST', body: JSON.stringify(envios),
+    }))
+    for (const destino of (await r.json()).malos) this.sql('DELETE FROM telefonos WHERE destino = ?', destino)
+  }
+
+  crear({ persona }, h) {
+    exigir(esId(persona), 400, 'invalido')
+    if (!this.existe()) this.ctx.storage.sql.exec(ESQUEMA)
+    if (!this.sql('SELECT 1 FROM miembros LIMIT 1').length) {
+      this.sql("INSERT INTO miembros VALUES (?, ?, 'dueno')", h.token, persona)
+    }
+    // Repetir el pedido porque se cortó la señal da el mismo resultado.
+    exigir(this.sql('SELECT 1 FROM miembros WHERE token = ?', h.token).length, 409, 'existe')
+    return responder({})
+  }
+
+  invitar(yo, { persona, rol }, h) {
+    exigir(yo.rol === 'dueno', 403, 'solo-duenos')
+    exigir(h.codigo && esId(persona) && ROLES.includes(rol), 400, 'invalido')
+    const ahora = Date.now()
+    // Una invitación nueva deja sin efecto la anterior de esa persona.
+    this.sql('DELETE FROM invitaciones WHERE vence < ? OR persona = ?', ahora, persona)
+    this.sql('INSERT INTO invitaciones VALUES (?, ?, ?, ?)', h.codigo, persona, rol, ahora + SEMANA)
+    return responder({ vence: ahora + SEMANA })
+  }
+
+  entrar(h) {
+    exigir(h.codigo, 400, 'invalido')
+    const [inv] = this.sql(
+      'DELETE FROM invitaciones WHERE codigo = ? AND vence >= ? RETURNING persona, rol', h.codigo, Date.now())
+    if (inv) {
+      // Un teléfono por persona: con uno nuevo, el perdido o vendido deja de entrar.
+      this.sql('DELETE FROM miembros WHERE persona = ?', inv.persona)
+      this.sql('DELETE FROM telefonos WHERE persona = ?', inv.persona)
+      this.sql('INSERT OR REPLACE INTO miembros VALUES (?, ?, ?)', h.token, inv.persona, inv.rol)
+    }
+    const [m] = this.sql('SELECT persona, rol FROM miembros WHERE token = ?', h.token)
+    exigir(m, 410, 'invitacion-vencida')
+    return responder(m)
+  }
+
+  sincronizar(yo, { desde = 0, cambios = [], avisos = [] }) {
+    exigir(Number.isSafeInteger(desde) && desde >= 0, 400, 'invalido')
+    exigir(Array.isArray(cambios) && cambios.length <= MAX_CAMBIOS, 400, 'invalido')
+    for (const c of cambios) {
+      exigir(esId(c?.id) && typeof c.contenido === 'string' && c.contenido.length > 0, 400, 'invalido')
+      exigir(c.contenido.length <= MAX_CONTENIDO, 413, 'muy-grande')
+    }
+    exigir(Array.isArray(avisos) && avisos.length <= MAX_AVISOS, 400, 'invalido')
+    for (const a of avisos) {
+      // Apple y Google aceptan 4 KB por notificación.
+      exigir(esId(a?.id) && a.id.length <= 64 && typeof a.contenido === 'string' && a.contenido.length <= 3000, 400, 'invalido')
+    }
+    if (cambios.length) {
+      let [{ seq, usado }] = this.sql(
+        'SELECT COALESCE(MAX(seq), 0) AS seq, COALESCE(SUM(LENGTH(contenido)), 0) AS usado FROM registros')
+      exigir(usado + cambios.reduce((n, c) => n + c.contenido.length, 0) <= MAX_MANADA, 413, 'lleno')
+      for (const c of cambios) {
+        this.sql('INSERT OR REPLACE INTO registros (id, autor, rol, privado, seq, contenido) VALUES (?, ?, ?, ?, ?, ?)',
+          c.id, yo.persona, yo.rol, c.privado ? 1 : 0, ++seq, c.contenido)
+      }
+    }
+    const visible = "(privado = 0 OR ? <> 'cuidador')"
+    // Primero los tamaños, para no traer a memoria una página llena de fotos.
+    const pagina = this.sql(
+      `SELECT seq, LENGTH(contenido) AS largo FROM registros WHERE seq > ? AND ${visible} ORDER BY seq LIMIT ?`,
+      desde, yo.rol, PAGINA + 1)
+    let [hasta, bytes, n] = [desde, 0, 0]
+    for (const f of pagina) {
+      bytes += f.largo
+      if (n === PAGINA || (n > 0 && bytes > PAGINA_BYTES)) break
+      hasta = f.seq
+      n++
+    }
+    const registros = this.sql(
+      `SELECT id, autor, rol, contenido FROM registros WHERE seq > ? AND seq <= ? AND ${visible} ORDER BY seq`,
+      desde, hasta, yo.rol)
+    return responder({ registros, hasta, mas: n < pagina.length, rol: yo.rol })
+  }
+
+  /** Un dueño saca a cualquiera; los demás solo pueden irse. */
+  sacar(yo, persona) {
+    exigir(yo.rol === 'dueno' || persona === yo.persona, 403, 'solo-duenos')
+    this.sql('DELETE FROM miembros WHERE persona = ?', persona)
+    this.sql('DELETE FROM invitaciones WHERE persona = ?', persona)
+    this.sql('DELETE FROM telefonos WHERE persona = ?', persona)
+    // Cuando se va el último no queda nada guardado.
+    if (!this.sql('SELECT 1 FROM miembros LIMIT 1').length) {
+      this.sql('DELETE FROM registros')
+      this.sql('DELETE FROM invitaciones')
+    }
+    return responder({})
+  }
+}
+
+async function atrapar(accion) {
+  try {
+    return await accion()
+  } catch (e) {
+    if (e instanceof Falla) return responder({ error: e.message }, e.estado)
+    console.error(e.message)
+    return responder({ error: 'servidor' }, 500)
+  }
+}
+
+/**
+ * Cloudflare reinicia las bases cada cierto tiempo, y siempre al publicar: el pedido que justo venía
+ * en camino falla. Todos se pueden repetir sin que nada quede dos veces.
+ */
+async function base(bases, nombre, pedido) {
+  const otra = pedido.clone()
+  const pedir = (p) => bases.get(bases.idFromName(nombre)).fetch(p)
+  try {
+    return await pedir(pedido)
+  } catch (e) {
+    console.error('reintento:', e.message)
+    return pedir(otra)
+  }
+}
+
+/** Para lo que está abierto a cualquiera. La IP solo se cuenta, no se guarda. */
+async function limitar(pedido, env) {
+  const ip = pedido.headers.get('cf-connecting-ip') ?? ''
+  const { success } = (await env.LIMITE?.limit({ key: ip })) ?? { success: true }
+  exigir(success, 429, 'muy-seguido')
+}
+
+async function guardarFicha(pedido, env) {
+  exigir(['PUT', 'DELETE'].includes(pedido.method), 404, 'no-existe')
+  const secreto = pedido.headers.get('authorization')?.replace(/^Bearer /, '')
+  exigir(esSecreto(secreto), 401, 'fuera')
+  await limitar(pedido, env)
+  const ficha = pedido.method === 'PUT' ? limpiar(await leer(pedido)) : null
+  exigir(ficha || pedido.method === 'DELETE', 400, 'invalido')
+  return base(env.FICHAS, 'todas', new Request('https://pulga/', {
+    method: 'POST', body: JSON.stringify({ id: await huella(secreto), ficha }),
+  }))
+}
+
+async function atender(pedido, env) {
+  const ruta = new URL(pedido.url).pathname
+  const que = `${pedido.method} ${ruta}`
+  if (que === 'GET /i') {
+    return new Response(INVITACION, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy':
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'",
+        'referrer-policy': 'no-referrer',
+      },
+    })
+  }
+  // Para que iPhone abra la app directo al escanear la invitación.
+  if (que === 'GET /.well-known/apple-app-site-association') {
+    return Response.json({
+      applinks: { details: [{ appIDs: ['37AKWW8NZ2.cl.urcalab.pulga'], components: [{ '/': '/i' }] }] },
+    })
+  }
+  // Lo mismo para Android. Son las llaves con que Google Play firma la app y, la última, la de
+  // subida, para las que se instalan sin pasar por la tienda.
+  if (que === 'GET /.well-known/assetlinks.json') {
+    return Response.json([{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: { namespace: 'android_app', package_name: 'cl.urcalab.pulga', sha256_cert_fingerprints: FIRMAS_ANDROID },
+    }])
+  }
+  if (ruta === '/v1/fichas') return guardarFicha(pedido, env)
+  // /v1/manadas/<id>[/entrar | /invitaciones | /sync | /telefono | /miembros/<persona>]
+  const manada = ruta.match(/^\/v1\/manadas\/([A-Za-z0-9-]{8,80})(\/entrar)?/)
+  exigir(manada, 404, 'no-existe')
+  if (pedido.method === 'POST' && (manada[2] || ruta.endsWith(manada[1]))) {
+    await limitar(pedido, env)
+  }
+  return base(env.MANADAS, manada[1], pedido)
+}
+
+export default {
+  fetch: (pedido, env) => atrapar(() => atender(pedido, env)),
+}

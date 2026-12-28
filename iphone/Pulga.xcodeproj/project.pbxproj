@@ -1,0 +1,860 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		031119905E67699DEB31C876 /* ClavesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D9D1A41F6BD03FE204A8370 /* ClavesTests.swift */; };
+		0AF3D5A40FC83522D23F1159 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 5CA1A3DD93CE1FA544BEFA66 /* README.md */; };
+		1704A1B1DA97077AF73ECAFB /* Hoy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44F6D6C5050337ED35DA10EA /* Hoy.swift */; };
+		173AFE8DEFACCC0B20288A7E /* Rutina.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0074443E33D7F48C5EBA51F8 /* Rutina.swift */; };
+		1A9A74A9478C31CD18EAE411 /* ficha.json in Resources */ = {isa = PBXBuildFile; fileRef = F9CFC264E7DEE8EF478B58B2 /* ficha.json */; };
+		249A8EC407319B18978D0D8D /* cifrado.json in Resources */ = {isa = PBXBuildFile; fileRef = D7DC3A6ECC162F4DDDE3F0E6 /* cifrado.json */; };
+		25B68778A4144BA773652BD6 /* fusion.json in Resources */ = {isa = PBXBuildFile; fileRef = 7BAF73ED981AB3F02002D705 /* fusion.json */; };
+		26621BF33A3CE12411575EB8 /* PulgaPaseo.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 44BB934412C081A60F3E5814 /* PulgaPaseo.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2D93F0AA2E0E4A55C81FDFE7 /* Modelos.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5236C2B2FE813E6F2FF123 /* Modelos.swift */; };
+		305390E9E32630A8FC4EC771 /* Manada.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB04469684DFFF2465E369A /* Manada.swift */; };
+		3252CC6EF1B5E20C38A39EB0 /* Comun.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */; };
+		342F1431C27C63F5322CC4FA /* Textos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1363C25F14D5AD08DEFEE485 /* Textos.swift */; };
+		3DA9907A750E94E8E06A9F99 /* Comunes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7BB223A447CC126CA60D367 /* Comunes.swift */; };
+		52C01330A12B13154EABBA77 /* TelefonosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF081F580DD4CAC6FF7CD645 /* TelefonosTests.swift */; };
+		5BC775C23ED1675F67199A32 /* catalogo.json in Resources */ = {isa = PBXBuildFile; fileRef = C3F56A69C8F9F644D0E90B8A /* catalogo.json */; };
+		5FEEB3A74A09840F5DB345BA /* Novedades.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FD18DEADEAB3F4B7521186 /* Novedades.swift */; };
+		639F33FB2D34AD632D823FE7 /* Enlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7497E722BF36C3EBE388E2B0 /* Enlace.swift */; };
+		6425F7C88028B9302C78C915 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 29E8E1B12BA2F4D6D018D21E /* Assets.xcassets */; };
+		6675D9528311352CD20F5A84 /* Fotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 967F8B4049A082EBBCF22D0F /* Fotos.swift */; };
+		6769BDF1CF60170403BF07A7 /* Peso.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC26669E6956743E779199A5 /* Peso.swift */; };
+		6E3ECB2CCC6B8D8D30B72982 /* Hogar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F343CA973D66023A167AFA44 /* Hogar.swift */; };
+		72006A3C94B207D27D557275 /* PulgaAvisos.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		77F511BD65FFA9426365421C /* PaseoAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454EAEB613EC39CBB5C04942 /* PaseoAttributes.swift */; };
+		7C44649B8BBA40082B52C3FF /* Comun.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */; };
+		7CEDCD4F610949F9703226AD /* PulgaPaseo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC02C6EE3D61C54C0ABBD94 /* PulgaPaseo.swift */; };
+		7FC3D5E5C20316C807EE86EE /* FusionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A5DB2A0EAC75FD7AF924567 /* FusionTests.swift */; };
+		83CF13907EB44D798CBB8412 /* PulgaAvisos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61AECD15F846142AEADACB6D /* PulgaAvisos.swift */; };
+		8667BAE164DA013A47EC15CB /* Avisos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E6412881B3CEDB05355193F /* Avisos.swift */; };
+		8A056634CC7F5BBE074A3B53 /* Claves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F904C5E7A21839B86187287 /* Claves.swift */; };
+		8C71F8B5BD49ABCF700C8CDC /* PulgaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD7079C9E36A86230152D6B1 /* PulgaApp.swift */; };
+		8D163048321FC55195D36BB6 /* ServiciosTelefono.swift in Sources */ = {isa = PBXBuildFile; fileRef = 677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */; };
+		A206F77949D78AFB15D86871 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E8076D25EFEF0B6B531C24 /* Agenda.swift */; };
+		A2486EB6A5FD5A84FEC7A944 /* Bienvenida.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32082574CEEAAE23814E259C /* Bienvenida.swift */; };
+		AE7CE0A6D1D6EB67773BAA38 /* Estado.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0985ACBB577D5B3921DC3F4 /* Estado.swift */; };
+		B09CC36704881D10DD1126EA /* Salud.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFC8F68E838653EEDB3D395E /* Salud.swift */; };
+		BF094373DDC56F3DD836A220 /* Red.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544F182E1DDA2FF93F06FDCE /* Red.swift */; };
+		C60ACCAB806C2D3F16A3E859 /* Fechas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134256F397D664F9202BC542 /* Fechas.swift */; };
+		D8FB06024721B823957C1BE7 /* Emergencia.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44E80430996CB411A944CDC2 /* Emergencia.swift */; };
+		D92ED4DCBA33980CA19A20C2 /* Apoyo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A400F5FF58751C732794BF /* Apoyo.swift */; };
+		DA860512FF222BF7667838F8 /* Fechas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 134256F397D664F9202BC542 /* Fechas.swift */; };
+		DBE535A82C1F817F6CC47A59 /* Registro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5027A7A6BF1CFCBFF7A18419 /* Registro.swift */; };
+		DF59152781998EB2DDDF6585 /* Enlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7497E722BF36C3EBE388E2B0 /* Enlace.swift */; };
+		DF8D343C47C33514E2779A1C /* PaseoAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454EAEB613EC39CBB5C04942 /* PaseoAttributes.swift */; };
+		E3E48CDE68904DE714AD05EB /* Ficha.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074855A0050C9F2FF447178D /* Ficha.swift */; };
+		E903BE6AD82EA850DF61E21A /* Almacen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F413A757CAB9B93F1912E5EA /* Almacen.swift */; };
+		F31E38F74F88E21EC9222F25 /* AgendaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E78A73A2F40FFF1EC6A25739 /* AgendaTests.swift */; };
+		FD8262244C7D5C160E803D11 /* Claves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F904C5E7A21839B86187287 /* Claves.swift */; };
+		FFED30184F0971AA0A04DF83 /* Registro.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5027A7A6BF1CFCBFF7A18419 /* Registro.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3B198EE58298A7BD7F5775DD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 299CAF9F63F9A18728EA1C86 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3277D0B596FD93557B7FAD6B;
+			remoteInfo = Pulga;
+		};
+		3E0BAE43FC1B976999049B8D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 299CAF9F63F9A18728EA1C86 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 233CB85A788F9B3D6A39F235;
+			remoteInfo = PulgaAvisos;
+		};
+		E447FEEC48AFD8A2029B9C71 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 299CAF9F63F9A18728EA1C86 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5CB4FE5F5066DE21DB38A744;
+			remoteInfo = PulgaPaseo;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A6AEA989963894468E3B00FB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				26621BF33A3CE12411575EB8 /* PulgaPaseo.appex in Embed Foundation Extensions */,
+				72006A3C94B207D27D557275 /* PulgaAvisos.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0074443E33D7F48C5EBA51F8 /* Rutina.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rutina.swift; sourceTree = "<group>"; };
+		06CFA38F425D2B4A0FFA7669 /* Pulga.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Pulga.entitlements; sourceTree = "<group>"; };
+		074855A0050C9F2FF447178D /* Ficha.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ficha.swift; sourceTree = "<group>"; };
+		0869BBE4A12AB17CAE4E48E0 /* PulgaAvisos.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PulgaAvisos.entitlements; sourceTree = "<group>"; };
+		0EC02C6EE3D61C54C0ABBD94 /* PulgaPaseo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulgaPaseo.swift; sourceTree = "<group>"; };
+		134256F397D664F9202BC542 /* Fechas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fechas.swift; sourceTree = "<group>"; };
+		1363C25F14D5AD08DEFEE485 /* Textos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Textos.swift; sourceTree = "<group>"; };
+		1D9D1A41F6BD03FE204A8370 /* ClavesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClavesTests.swift; sourceTree = "<group>"; };
+		29E8E1B12BA2F4D6D018D21E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2E6412881B3CEDB05355193F /* Avisos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Avisos.swift; sourceTree = "<group>"; };
+		32082574CEEAAE23814E259C /* Bienvenida.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bienvenida.swift; sourceTree = "<group>"; };
+		44BB934412C081A60F3E5814 /* PulgaPaseo.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PulgaPaseo.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		44E80430996CB411A944CDC2 /* Emergencia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Emergencia.swift; sourceTree = "<group>"; };
+		44F6D6C5050337ED35DA10EA /* Hoy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hoy.swift; sourceTree = "<group>"; };
+		454EAEB613EC39CBB5C04942 /* PaseoAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaseoAttributes.swift; sourceTree = "<group>"; };
+		4A5DB2A0EAC75FD7AF924567 /* FusionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FusionTests.swift; sourceTree = "<group>"; };
+		4AA9367F9A29A4F035803ABC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		5027A7A6BF1CFCBFF7A18419 /* Registro.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Registro.swift; sourceTree = "<group>"; };
+		544F182E1DDA2FF93F06FDCE /* Red.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Red.swift; sourceTree = "<group>"; };
+		5CA1A3DD93CE1FA544BEFA66 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		61AECD15F846142AEADACB6D /* PulgaAvisos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulgaAvisos.swift; sourceTree = "<group>"; };
+		6274644A1B2C7F28BF27650F /* Pulga.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Pulga.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiciosTelefono.swift; sourceTree = "<group>"; };
+		71A08680CD6A93AA49D69C64 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7497E722BF36C3EBE388E2B0 /* Enlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enlace.swift; sourceTree = "<group>"; };
+		7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Comun.xcassets; sourceTree = "<group>"; };
+		7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PulgaAvisos.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7BAF73ED981AB3F02002D705 /* fusion.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = fusion.json; sourceTree = "<group>"; };
+		8B2E4AEFB7F702C51F897FDF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8F904C5E7A21839B86187287 /* Claves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Claves.swift; sourceTree = "<group>"; };
+		93E8076D25EFEF0B6B531C24 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
+		967F8B4049A082EBBCF22D0F /* Fotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fotos.swift; sourceTree = "<group>"; };
+		A7BB223A447CC126CA60D367 /* Comunes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Comunes.swift; sourceTree = "<group>"; };
+		AC5236C2B2FE813E6F2FF123 /* Modelos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modelos.swift; sourceTree = "<group>"; };
+		B6FD18DEADEAB3F4B7521186 /* Novedades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Novedades.swift; sourceTree = "<group>"; };
+		BC26669E6956743E779199A5 /* Peso.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Peso.swift; sourceTree = "<group>"; };
+		BD7079C9E36A86230152D6B1 /* PulgaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulgaApp.swift; sourceTree = "<group>"; };
+		C0985ACBB577D5B3921DC3F4 /* Estado.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Estado.swift; sourceTree = "<group>"; };
+		C0BF3F913B89A0CB6F06C3E8 /* PulgaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PulgaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C3F56A69C8F9F644D0E90B8A /* catalogo.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = catalogo.json; sourceTree = "<group>"; };
+		D0A400F5FF58751C732794BF /* Apoyo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Apoyo.swift; sourceTree = "<group>"; };
+		D7DC3A6ECC162F4DDDE3F0E6 /* cifrado.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = cifrado.json; sourceTree = "<group>"; };
+		E78A73A2F40FFF1EC6A25739 /* AgendaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaTests.swift; sourceTree = "<group>"; };
+		EBB04469684DFFF2465E369A /* Manada.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Manada.swift; sourceTree = "<group>"; };
+		EF081F580DD4CAC6FF7CD645 /* TelefonosTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelefonosTests.swift; sourceTree = "<group>"; };
+		F343CA973D66023A167AFA44 /* Hogar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hogar.swift; sourceTree = "<group>"; };
+		F413A757CAB9B93F1912E5EA /* Almacen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Almacen.swift; sourceTree = "<group>"; };
+		F9CFC264E7DEE8EF478B58B2 /* ficha.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ficha.json; sourceTree = "<group>"; };
+		FFC8F68E838653EEDB3D395E /* Salud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Salud.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		328DB251B627121FA221C8E8 /* PulgaPaseo */ = {
+			isa = PBXGroup;
+			children = (
+				8B2E4AEFB7F702C51F897FDF /* Info.plist */,
+				0EC02C6EE3D61C54C0ABBD94 /* PulgaPaseo.swift */,
+			);
+			path = PulgaPaseo;
+			sourceTree = "<group>";
+		};
+		4068B1E04AB7E4B2D4D59B79 /* PulgaTests */ = {
+			isa = PBXGroup;
+			children = (
+				E78A73A2F40FFF1EC6A25739 /* AgendaTests.swift */,
+				D0A400F5FF58751C732794BF /* Apoyo.swift */,
+				1D9D1A41F6BD03FE204A8370 /* ClavesTests.swift */,
+				4A5DB2A0EAC75FD7AF924567 /* FusionTests.swift */,
+				EF081F580DD4CAC6FF7CD645 /* TelefonosTests.swift */,
+			);
+			path = PulgaTests;
+			sourceTree = "<group>";
+		};
+		46CA8028B7404D76E7D1B4C3 /* PulgaAvisos */ = {
+			isa = PBXGroup;
+			children = (
+				71A08680CD6A93AA49D69C64 /* Info.plist */,
+				0869BBE4A12AB17CAE4E48E0 /* PulgaAvisos.entitlements */,
+				61AECD15F846142AEADACB6D /* PulgaAvisos.swift */,
+			);
+			path = PulgaAvisos;
+			sourceTree = "<group>";
+		};
+		4CEFF4F4798890A24E3DF352 /* Servicios */ = {
+			isa = PBXGroup;
+			children = (
+				967F8B4049A082EBBCF22D0F /* Fotos.swift */,
+				544F182E1DDA2FF93F06FDCE /* Red.swift */,
+				677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */,
+			);
+			path = Servicios;
+			sourceTree = "<group>";
+		};
+		4F14BBA08EC47707BA841D19 /* ejemplos */ = {
+			isa = PBXGroup;
+			children = (
+				D7DC3A6ECC162F4DDDE3F0E6 /* cifrado.json */,
+				F9CFC264E7DEE8EF478B58B2 /* ficha.json */,
+				7BAF73ED981AB3F02002D705 /* fusion.json */,
+				5CA1A3DD93CE1FA544BEFA66 /* README.md */,
+			);
+			name = ejemplos;
+			path = ../ejemplos;
+			sourceTree = "<group>";
+		};
+		5AF9130F8919218C874AC634 /* comun */ = {
+			isa = PBXGroup;
+			children = (
+				C3F56A69C8F9F644D0E90B8A /* catalogo.json */,
+			);
+			name = comun;
+			path = ../comun;
+			sourceTree = "<group>";
+		};
+		5BF33793BEBFD2ABA07CEC86 /* Datos */ = {
+			isa = PBXGroup;
+			children = (
+				F413A757CAB9B93F1912E5EA /* Almacen.swift */,
+				8F904C5E7A21839B86187287 /* Claves.swift */,
+				7497E722BF36C3EBE388E2B0 /* Enlace.swift */,
+				134256F397D664F9202BC542 /* Fechas.swift */,
+				074855A0050C9F2FF447178D /* Ficha.swift */,
+				F343CA973D66023A167AFA44 /* Hogar.swift */,
+				AC5236C2B2FE813E6F2FF123 /* Modelos.swift */,
+				5027A7A6BF1CFCBFF7A18419 /* Registro.swift */,
+			);
+			path = Datos;
+			sourceTree = "<group>";
+		};
+		62051C0725AD2A7CC05F2036 /* Pulga */ = {
+			isa = PBXGroup;
+			children = (
+				29E8E1B12BA2F4D6D018D21E /* Assets.xcassets */,
+				C0985ACBB577D5B3921DC3F4 /* Estado.swift */,
+				4AA9367F9A29A4F035803ABC /* Info.plist */,
+				06CFA38F425D2B4A0FFA7669 /* Pulga.entitlements */,
+				BD7079C9E36A86230152D6B1 /* PulgaApp.swift */,
+				5BF33793BEBFD2ABA07CEC86 /* Datos */,
+				D2D893999ED7D9E5BBD07BAD /* Logica */,
+				4CEFF4F4798890A24E3DF352 /* Servicios */,
+				E6CC6D3DFBFE76E1BF1EA303 /* Vistas */,
+			);
+			path = Pulga;
+			sourceTree = "<group>";
+		};
+		902AE6C919881E2D8F52657E /* Comun */ = {
+			isa = PBXGroup;
+			children = (
+				7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */,
+				454EAEB613EC39CBB5C04942 /* PaseoAttributes.swift */,
+			);
+			path = Comun;
+			sourceTree = "<group>";
+		};
+		B281D0F93B44D9E4B95B54A7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				6274644A1B2C7F28BF27650F /* Pulga.app */,
+				7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */,
+				44BB934412C081A60F3E5814 /* PulgaPaseo.appex */,
+				C0BF3F913B89A0CB6F06C3E8 /* PulgaTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D2D893999ED7D9E5BBD07BAD /* Logica */ = {
+			isa = PBXGroup;
+			children = (
+				93E8076D25EFEF0B6B531C24 /* Agenda.swift */,
+				2E6412881B3CEDB05355193F /* Avisos.swift */,
+				B6FD18DEADEAB3F4B7521186 /* Novedades.swift */,
+				1363C25F14D5AD08DEFEE485 /* Textos.swift */,
+			);
+			path = Logica;
+			sourceTree = "<group>";
+		};
+		E6CC6D3DFBFE76E1BF1EA303 /* Vistas */ = {
+			isa = PBXGroup;
+			children = (
+				32082574CEEAAE23814E259C /* Bienvenida.swift */,
+				A7BB223A447CC126CA60D367 /* Comunes.swift */,
+				44E80430996CB411A944CDC2 /* Emergencia.swift */,
+				44F6D6C5050337ED35DA10EA /* Hoy.swift */,
+				EBB04469684DFFF2465E369A /* Manada.swift */,
+				BC26669E6956743E779199A5 /* Peso.swift */,
+				0074443E33D7F48C5EBA51F8 /* Rutina.swift */,
+				FFC8F68E838653EEDB3D395E /* Salud.swift */,
+			);
+			path = Vistas;
+			sourceTree = "<group>";
+		};
+		EDE767EBBD6C3696729D4CE9 = {
+			isa = PBXGroup;
+			children = (
+				902AE6C919881E2D8F52657E /* Comun */,
+				5AF9130F8919218C874AC634 /* comun */,
+				4F14BBA08EC47707BA841D19 /* ejemplos */,
+				62051C0725AD2A7CC05F2036 /* Pulga */,
+				46CA8028B7404D76E7D1B4C3 /* PulgaAvisos */,
+				328DB251B627121FA221C8E8 /* PulgaPaseo */,
+				4068B1E04AB7E4B2D4D59B79 /* PulgaTests */,
+				B281D0F93B44D9E4B95B54A7 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		207516327A75EDF267100E1D /* PulgaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D8067D5DF7968738DA2A418F /* Build configuration list for PBXNativeTarget "PulgaTests" */;
+			buildPhases = (
+				B0E8167759F6917224BF8893 /* Sources */,
+				45E0320307187DB9108A0138 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B2A3929BBA30E96BFA05D1B5 /* PBXTargetDependency */,
+			);
+			name = PulgaTests;
+			packageProductDependencies = (
+			);
+			productName = PulgaTests;
+			productReference = C0BF3F913B89A0CB6F06C3E8 /* PulgaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		233CB85A788F9B3D6A39F235 /* PulgaAvisos */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0B78A608A9287C6F0D92C94B /* Build configuration list for PBXNativeTarget "PulgaAvisos" */;
+			buildPhases = (
+				7C6A5A69EA05353D3F27EB54 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PulgaAvisos;
+			packageProductDependencies = (
+			);
+			productName = PulgaAvisos;
+			productReference = 7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		3277D0B596FD93557B7FAD6B /* Pulga */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F900E5456AE6166802718BF7 /* Build configuration list for PBXNativeTarget "Pulga" */;
+			buildPhases = (
+				8F5E8A4DCC6F29D7D22D70D4 /* Sources */,
+				CFFA101F96C07560DFED9B86 /* Resources */,
+				A6AEA989963894468E3B00FB /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B08CC495AD5CBD5EEF4E7AA5 /* PBXTargetDependency */,
+				94B8EEBC1BFE41B14D66A49A /* PBXTargetDependency */,
+			);
+			name = Pulga;
+			packageProductDependencies = (
+			);
+			productName = Pulga;
+			productReference = 6274644A1B2C7F28BF27650F /* Pulga.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5CB4FE5F5066DE21DB38A744 /* PulgaPaseo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0145593FEFA3BD85BAB02935 /* Build configuration list for PBXNativeTarget "PulgaPaseo" */;
+			buildPhases = (
+				62549995702743F8E610720A /* Sources */,
+				CB572DB7758A1E54D525AAE2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PulgaPaseo;
+			packageProductDependencies = (
+			);
+			productName = PulgaPaseo;
+			productReference = 44BB934412C081A60F3E5814 /* PulgaPaseo.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		299CAF9F63F9A18728EA1C86 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					207516327A75EDF267100E1D = {
+						DevelopmentTeam = 37AKWW8NZ2;
+						ProvisioningStyle = Automatic;
+					};
+					233CB85A788F9B3D6A39F235 = {
+						DevelopmentTeam = 37AKWW8NZ2;
+						ProvisioningStyle = Automatic;
+					};
+					3277D0B596FD93557B7FAD6B = {
+						DevelopmentTeam = 37AKWW8NZ2;
+						ProvisioningStyle = Automatic;
+					};
+					5CB4FE5F5066DE21DB38A744 = {
+						DevelopmentTeam = 37AKWW8NZ2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 6C6F4A5D1932C579EECB1A32 /* Build configuration list for PBXProject "Pulga" */;
+			developmentRegion = es;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				es,
+			);
+			mainGroup = EDE767EBBD6C3696729D4CE9;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B281D0F93B44D9E4B95B54A7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3277D0B596FD93557B7FAD6B /* Pulga */,
+				5CB4FE5F5066DE21DB38A744 /* PulgaPaseo */,
+				233CB85A788F9B3D6A39F235 /* PulgaAvisos */,
+				207516327A75EDF267100E1D /* PulgaTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		45E0320307187DB9108A0138 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0AF3D5A40FC83522D23F1159 /* README.md in Resources */,
+				249A8EC407319B18978D0D8D /* cifrado.json in Resources */,
+				1A9A74A9478C31CD18EAE411 /* ficha.json in Resources */,
+				25B68778A4144BA773652BD6 /* fusion.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB572DB7758A1E54D525AAE2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3252CC6EF1B5E20C38A39EB0 /* Comun.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CFFA101F96C07560DFED9B86 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6425F7C88028B9302C78C915 /* Assets.xcassets in Resources */,
+				7C44649B8BBA40082B52C3FF /* Comun.xcassets in Resources */,
+				5BC775C23ED1675F67199A32 /* catalogo.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		62549995702743F8E610720A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DF8D343C47C33514E2779A1C /* PaseoAttributes.swift in Sources */,
+				7CEDCD4F610949F9703226AD /* PulgaPaseo.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7C6A5A69EA05353D3F27EB54 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8A056634CC7F5BBE074A3B53 /* Claves.swift in Sources */,
+				DF59152781998EB2DDDF6585 /* Enlace.swift in Sources */,
+				C60ACCAB806C2D3F16A3E859 /* Fechas.swift in Sources */,
+				83CF13907EB44D798CBB8412 /* PulgaAvisos.swift in Sources */,
+				FFED30184F0971AA0A04DF83 /* Registro.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8F5E8A4DCC6F29D7D22D70D4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A206F77949D78AFB15D86871 /* Agenda.swift in Sources */,
+				E903BE6AD82EA850DF61E21A /* Almacen.swift in Sources */,
+				8667BAE164DA013A47EC15CB /* Avisos.swift in Sources */,
+				A2486EB6A5FD5A84FEC7A944 /* Bienvenida.swift in Sources */,
+				FD8262244C7D5C160E803D11 /* Claves.swift in Sources */,
+				3DA9907A750E94E8E06A9F99 /* Comunes.swift in Sources */,
+				D8FB06024721B823957C1BE7 /* Emergencia.swift in Sources */,
+				639F33FB2D34AD632D823FE7 /* Enlace.swift in Sources */,
+				AE7CE0A6D1D6EB67773BAA38 /* Estado.swift in Sources */,
+				DA860512FF222BF7667838F8 /* Fechas.swift in Sources */,
+				E3E48CDE68904DE714AD05EB /* Ficha.swift in Sources */,
+				6675D9528311352CD20F5A84 /* Fotos.swift in Sources */,
+				6E3ECB2CCC6B8D8D30B72982 /* Hogar.swift in Sources */,
+				1704A1B1DA97077AF73ECAFB /* Hoy.swift in Sources */,
+				305390E9E32630A8FC4EC771 /* Manada.swift in Sources */,
+				2D93F0AA2E0E4A55C81FDFE7 /* Modelos.swift in Sources */,
+				5FEEB3A74A09840F5DB345BA /* Novedades.swift in Sources */,
+				77F511BD65FFA9426365421C /* PaseoAttributes.swift in Sources */,
+				6769BDF1CF60170403BF07A7 /* Peso.swift in Sources */,
+				8C71F8B5BD49ABCF700C8CDC /* PulgaApp.swift in Sources */,
+				BF094373DDC56F3DD836A220 /* Red.swift in Sources */,
+				DBE535A82C1F817F6CC47A59 /* Registro.swift in Sources */,
+				173AFE8DEFACCC0B20288A7E /* Rutina.swift in Sources */,
+				B09CC36704881D10DD1126EA /* Salud.swift in Sources */,
+				8D163048321FC55195D36BB6 /* ServiciosTelefono.swift in Sources */,
+				342F1431C27C63F5322CC4FA /* Textos.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B0E8167759F6917224BF8893 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F31E38F74F88E21EC9222F25 /* AgendaTests.swift in Sources */,
+				D92ED4DCBA33980CA19A20C2 /* Apoyo.swift in Sources */,
+				031119905E67699DEB31C876 /* ClavesTests.swift in Sources */,
+				7FC3D5E5C20316C807EE86EE /* FusionTests.swift in Sources */,
+				52C01330A12B13154EABBA77 /* TelefonosTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		94B8EEBC1BFE41B14D66A49A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 233CB85A788F9B3D6A39F235 /* PulgaAvisos */;
+			targetProxy = 3E0BAE43FC1B976999049B8D /* PBXContainerItemProxy */;
+		};
+		B08CC495AD5CBD5EEF4E7AA5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5CB4FE5F5066DE21DB38A744 /* PulgaPaseo */;
+			targetProxy = E447FEEC48AFD8A2029B9C71 /* PBXContainerItemProxy */;
+		};
+		B2A3929BBA30E96BFA05D1B5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3277D0B596FD93557B7FAD6B /* Pulga */;
+			targetProxy = 3B198EE58298A7BD7F5775DD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0B30713EC20D65472707ACB8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pulga.app/Pulga";
+			};
+			name = Release;
+		};
+		12B77A7B4BCEB92B4035AEF5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PulgaAvisos/PulgaAvisos.entitlements;
+				INFOPLIST_FILE = PulgaAvisos/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga.avisos;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		1D5A9FA75C1B5498B670C053 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 37AKWW8NZ2;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_ENABLE_BARE_SLASH_REGEX = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		274315CB7B4E051A854506D4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = PulgaAvisos/PulgaAvisos.entitlements;
+				INFOPLIST_FILE = PulgaAvisos/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga.avisos;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		2AE54713590B1C3DC6A45D30 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = PulgaPaseo/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga.paseo;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		40C7AB6D3C3EC275640BBC77 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = PulgaPaseo/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga.paseo;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		56FE70A276079AC69D2E7DE3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 37AKWW8NZ2;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_ENABLE_BARE_SLASH_REGEX = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		68CFD86DADD099BB6F965A35 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Pulga/Pulga.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Pulga/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		991D780CE6B02C9A2B56C28B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Pulga.app/Pulga";
+			};
+			name = Debug;
+		};
+		E763CD2CA3CD04FF4109D51E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Pulga/Pulga.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Pulga/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = cl.urcalab.pulga;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0145593FEFA3BD85BAB02935 /* Build configuration list for PBXNativeTarget "PulgaPaseo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2AE54713590B1C3DC6A45D30 /* Debug */,
+				40C7AB6D3C3EC275640BBC77 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		0B78A608A9287C6F0D92C94B /* Build configuration list for PBXNativeTarget "PulgaAvisos" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				274315CB7B4E051A854506D4 /* Debug */,
+				12B77A7B4BCEB92B4035AEF5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6C6F4A5D1932C579EECB1A32 /* Build configuration list for PBXProject "Pulga" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1D5A9FA75C1B5498B670C053 /* Debug */,
+				56FE70A276079AC69D2E7DE3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D8067D5DF7968738DA2A418F /* Build configuration list for PBXNativeTarget "PulgaTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				991D780CE6B02C9A2B56C28B /* Debug */,
+				0B30713EC20D65472707ACB8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F900E5456AE6166802718BF7 /* Build configuration list for PBXNativeTarget "Pulga" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E763CD2CA3CD04FF4109D51E /* Debug */,
+				68CFD86DADD099BB6F965A35 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 299CAF9F63F9A18728EA1C86 /* Project object */;
+}

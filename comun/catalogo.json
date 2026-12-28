@@ -1,0 +1,39 @@
+{
+ "version": 1,
+ "especies": ["Perro", "Gato", "Otro"],
+ "razas": {
+  "perro": ["Mestizo", "Akita", "American Bully", "American Staffordshire", "Basset Hound", "Beagle", "Bichón Frisé", "Bichón Maltés", "Border Collie", "Boston Terrier", "Bóxer", "Boyero de Berna", "Bull Terrier", "Bulldog Francés", "Bulldog Inglés", "Cane Corso", "Chihuahua", "Chow Chow", "Cocker Spaniel", "Corgi", "Dachshund", "Dálmata", "Dóberman", "Dogo Argentino", "Fox Terrier", "Galgo", "Golden Retriever", "Gran Danés", "Husky Siberiano", "Jack Russell Terrier", "Labrador Retriever", "Pastor Alemán", "Pastor Australiano", "Pastor Belga", "Pequinés", "Pinscher Miniatura", "Pitbull", "Pomerania", "Poodle", "Pug", "Rottweiler", "Samoyedo", "San Bernardo", "Schnauzer", "Shar Pei", "Shiba Inu", "Shih Tzu", "Terrier Chileno", "Weimaraner", "West Highland Terrier", "Yorkshire Terrier"],
+  "gato": ["Mestizo", "Abisinio", "Angora", "Azul Ruso", "Bengalí", "Británico de Pelo Corto", "Burmés", "Exótico", "Maine Coon", "Noruego del Bosque", "Persa", "Ragdoll", "Sagrado de Birmania", "Siamés", "Siberiano", "Sphynx"]
+ },
+ "condiciones": ["Alergia ambiental", "Alergia alimentaria", "Artrosis", "Asma", "Cáncer", "Cardiopatía", "Cataratas", "Convulsiones", "Dermatitis", "Diabetes", "Displasia de cadera", "Displasia de codo", "Enfermedad renal", "Enfermedad hepática", "Epilepsia", "Gastritis", "Glaucoma", "Hipertiroidismo", "Hipotiroidismo", "Incontinencia", "Leucemia felina", "Luxación de rótula", "Obesidad", "Otitis", "Pancreatitis", "Sida felino", "Síndrome de Cushing", "Sordera", "Ceguera"],
+ "salud": {
+  "vacuna": ["Óctuple", "Séxtuple", "Antirrábica", "KC (tos de las perreras)", "Triple felina", "Leucemia felina"],
+  "antiparasitario": ["Antiparasitario interno", "Antiparasitario externo"],
+  "control": ["Control general", "Control de peso", "Control dental"],
+  "medicamento": ["Antibiótico", "Antiinflamatorio", "Corticoide", "Antialérgico", "Insulina", "Anticonvulsivo", "Protector gástrico"],
+  "examen": ["Examen de sangre", "Examen de orina", "Radiografía", "Ecografía"],
+  "cirugia": ["Esterilización", "Limpieza dental", "Cirugía ortopédica", "Extracción de tumor"],
+  "otra": []
+ },
+ "alias": {
+  "quiltro": "mestizo",
+  "criollo": "mestizo",
+  "cruza": "mestizo",
+  "golden": "golden-retriever",
+  "labrador": "labrador-retriever",
+  "bernes": "boyero-de-berna",
+  "caniche": "poodle",
+  "salchicha": "dachshund",
+  "teckel": "dachshund",
+  "husky": "husky-siberiano",
+  "maltes": "bichon-maltes",
+  "yorkshire": "yorkshire-terrier",
+  "jack-russell": "jack-russell-terrier",
+  "ovejero-aleman": "pastor-aleman",
+  "westie": "west-highland-terrier",
+  "rabia": "antirrabica",
+  "vacuna-antirrabica": "antirrabica",
+  "kc": "kc-tos-de-las-perreras",
+  "tos-de-las-perreras": "kc-tos-de-las-perreras"
+ }
+}

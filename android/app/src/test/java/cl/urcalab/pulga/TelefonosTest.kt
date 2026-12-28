@@ -1,0 +1,357 @@
+package cl.urcalab.pulga
+
+import java.io.File
+import java.nio.file.Files
+import java.util.Base64
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Teléfonos completos que se sincronizan, como en la vida real. */
+class TelefonosTest {
+    private var ahora = hora(7)
+    private val servidor = ServidorDeMentira()
+
+    private class Mudos : Servicios {
+        var enPaseo = false
+        override fun paseoEmpezo(nombre: String, inicio: Long) { enPaseo = true }
+        override fun paseoTermino() { enPaseo = false }
+        val sonaron = ArrayList<String>()
+        override fun avisar(n: Novedad) { sonaron += "${n.titulo} | ${n.cuerpo}" }
+    }
+
+    private fun carpeta(): File = Files.createTempDirectory("pulga").toFile().also { it.deleteOnExit() }
+    private fun telefono(c: File = carpeta(), s: Servicios = Mudos()) = Pulga(Almacen(c), s, servidor) { ahora }
+
+    private fun sumar(nombre: String, rol: Rol, de: Pulga, a: Pulga) {
+        val r = de.guardar(Tipo.PERSONA, datos("nombre" to nombre, "rol" to rol.clave))!!
+        a.entrar(Invitacion.leer(de.invitar(Persona(r)).url)!!)
+    }
+
+    private val leo = telefono()
+    private val ema = telefono()
+    private val cami = telefono()
+
+    private fun manada() {
+        leo.crearHogar(datos("nombre" to "Luna"), "Leo")
+        leo.guardar(Tipo.RUTINA, datos("clase" to "comida", "titulo" to "Desayuno", "hora" to "08:00"))
+        sumar("Ema", Rol.DUENO, leo, ema)
+        sumar("Cami", Rol.CUIDADOR, leo, cami)
+    }
+
+    private fun falla(texto: String, accion: () -> Unit) {
+        val e = assertThrows(Problema::class.java) { accion() }
+        assertTrue(e.message, texto in e.message)
+    }
+
+    // Novedades
+
+    /** Lo que salió hacia los demás, como lo lee uno de sus teléfonos. */
+    private fun salieron(): List<String> {
+        val c = Cifrado(leo.hogar!!.enlace!!.clave, leo.hogar!!.id)
+        return servidor.avisos.also { servidor.avisos = emptyList() }.map { a ->
+            val r = c.abrir(a.getString("contenido"), a.getString("id"))!!
+            "${a.getString("para")}: ${r.texto("titulo")} | ${r.texto("cuerpo")}"
+        }
+    }
+
+    private fun Pulga.marcarDesayuno() = ahora().let { marcar(hogar!!.tareas(it.dia(), it)[0]) }
+
+    @Test fun losDuenosSeEnteranDeLoImportante() {
+        manada()
+        assertEquals(
+            listOf(
+                "duenos: Ema entró a la manada de Luna | Dueño/a",
+                "duenos: Cami entró a la manada de Luna | Cuidador/a"), salieron())
+        ahora = hora(8, 5)
+        leo.empezarPaseo()
+        ahora = hora(8, 25)
+        leo.terminarPaseo(pipi = true, popo = false, nota = null)
+        leo.sincronizar()
+        assertEquals(listOf("duenos: Leo paseó a Luna | 20 min · pipí"), salieron())
+        leo.guardar(Tipo.PESO, datos("fecha" to "2026-12-28", "kg" to 8.4))
+        leo.sincronizar()
+        assertEquals(listOf("duenos: Luna pesa 8,4\u00a0kg | Lo anotó Leo."), salieron())
+
+        cami.marcarDesayuno()
+        cami.sincronizar()
+        assertEquals(listOf("duenos: Desayuno de Luna | Cami lo marcó a las 08:25."), salieron())
+        cami.empezarPaseo()
+        ahora = hora(8, 57)
+        cami.terminarPaseo(pipi = true, popo = true, nota = null)
+        cami.sincronizar()
+        assertEquals(listOf("duenos: Cami paseó a Luna | 32 min · pipí · popó"), salieron())
+
+        ema.guardar(
+            Tipo.HECHO, datos("clase" to "otra", "titulo" to "Otra", "fecha" to "2026-12-28", "nota" to "Vomitó"))
+        ema.guardar(Tipo.SALUD, datos("clase" to "vacuna", "titulo" to "Óctuple", "fecha" to "2026-12-28"))
+        ema.sincronizar()
+        assertEquals(
+            listOf(
+                "duenos: Ema anotó algo de Luna | Otra · Vomitó",
+                "duenos: Vacuna de Luna | Óctuple. Lo anotó Ema."), salieron())
+
+        // El peso que va con un antiparasitario no suena aparte.
+        val s = ema.guardar(
+            Tipo.SALUD, datos("clase" to "antiparasitario", "titulo" to "Pastilla", "fecha" to "2026-12-28"))!!
+        ema.guardar(Tipo.PESO, datos("fecha" to "2026-12-28", "kg" to 8.6), Salud(s).idPeso)
+        ema.sincronizar()
+        assertEquals(listOf("duenos: Antiparasitario de Luna | Pastilla. Lo anotó Ema."), salieron())
+    }
+
+    @Test fun laMismaComidaDosVecesLesSuenaATodos() {
+        manada()
+        val mudos = Mudos()
+        val vale = telefono(s = mudos)
+        sumar("Vale", Rol.DUENO, leo, vale)
+        salieron()
+        ahora = hora(8, 2)
+        ema.marcarDesayuno()
+        ahora = hora(8, 10)
+        vale.marcarDesayuno()
+        listOf(ema, vale, ema).forEach { it.sincronizar() }
+        val texto = "Desayuno de Luna, dos veces | Ema lo marcó a las 08:02 y Vale a las 08:10."
+        assertEquals(
+            listOf(
+                "duenos: Desayuno de Luna | Ema lo marcó a las 08:02.",
+                "duenos: Desayuno de Luna | Vale lo marcó a las 08:10.", "todos: $texto"), salieron())
+        assertEquals(listOf(texto), mudos.sonaron)
+    }
+
+    @Test fun loDeshechoOVencidoNoSeCuenta() {
+        manada()
+        salieron()
+        ahora = hora(8, 5)
+        cami.marcarDesayuno()
+        cami.borrar(cami.hogar!!.hechos[0].id)
+        cami.sincronizar()
+        assertEquals(emptyList<String>(), salieron())
+        servidor.sinSenal = true
+        cami.marcarDesayuno()
+        cami.sincronizar()
+        ahora = hora(21, 6)
+        servidor.sinSenal = false
+        cami.sincronizar()
+        assertEquals(emptyList<String>(), salieron())
+        assertTrue(cami.hogar!!.novedades.isEmpty())
+    }
+
+    @Test fun registraADondeAvisarleUnaVez() {
+        manada()
+        ema.destino = "abc"
+        ema.sincronizar()
+        assertEquals(mapOf(ema.yo!!.id to "abc"), servidor.telefonos)
+        val antes = servidor.pedidos
+        ema.sincronizar()
+        assertEquals(antes + 1, servidor.pedidos)
+    }
+
+    // Ficha
+
+    @Test fun laFichaSeMandaSeCorrigeYSeBorra() {
+        val c = carpeta()
+        val p = telefono(c)
+        p.crearHogar(datos("nombre" to "Luna", "especie" to "Perro"), "Leo", compartirFicha = true)
+        p.sincronizar()
+        assertEquals(listOf("perro"), servidor.fichas.values.map { it.getString("especie") })
+        assertFalse("Luna" in "${servidor.fichas}")
+        val antes = servidor.pedidos
+        p.sincronizar()
+        assertEquals("si no cambió no se vuelve a mandar", antes, servidor.pedidos)
+        p.guardar(Tipo.PESO, datos("fecha" to "2026-12-28", "kg" to 8.4))
+        p.sincronizar()
+        assertEquals(1, servidor.fichas.values.single().getJSONArray("pesos").length())
+
+        // Apagada sin señal y con la app cerrada, se borra igual después.
+        servidor.sinSenal = true
+        p.compartirFicha(false)
+        p.sincronizar()
+        servidor.sinSenal = false
+        telefono(c).sincronizar()
+        assertTrue(servidor.fichas.isEmpty())
+    }
+
+    @Test fun entreDuenosHayUnaSolaFichaYCualquieraLaApaga() {
+        manada()
+        assertTrue(servidor.fichas.isEmpty())
+        leo.compartirFicha(true)
+        listOf(leo, ema, cami).forEach { it.sincronizar() }
+        assertEquals(1, servidor.fichas.size)
+        cami.compartirFicha(false)
+        assertNotNull("quien cuida no decide", cami.hogar!!.secretoFicha)
+        ema.compartirFicha(false)
+        ema.sincronizar()
+        assertTrue(servidor.fichas.isEmpty())
+        // Otro cambio desde un teléfono que ya se puso al día no la revive.
+        leo.sincronizar()
+        leo.guardar(Tipo.PESO, datos("fecha" to "2026-12-28", "kg" to 9))
+        leo.sincronizar()
+        assertTrue(servidor.fichas.isEmpty())
+    }
+
+    @Test fun quitarLaMascotaBorraSuFichaSiNadieMasLaTiene() {
+        leo.crearHogar(datos("nombre" to "Mora"), "Leo", compartirFicha = true)
+        leo.sincronizar()
+        leo.olvidar(leo.hogar!!)
+        leo.sincronizar()
+        assertTrue(servidor.fichas.isEmpty())
+    }
+
+    @Test fun nadaSaleDelTelefonoHastaInvitar() {
+        leo.crearHogar(datos("nombre" to "Luna"), "Leo")
+        leo.sincronizar()
+        assertEquals(0, servidor.pedidos)
+    }
+
+    @Test fun laInvitacionDejaACadaUnoConSuIdentidad() {
+        manada()
+        assertEquals("Ema", ema.yo?.nombre)
+        assertTrue(ema.soyDueno)
+        assertEquals("Cami", cami.yo?.nombre)
+        assertFalse(cami.puedo(Tipo.RUTINA))
+        assertEquals(1, cami.hogar!!.rutinas.size)
+    }
+
+    @Test fun elServidorNoVeNingunDato() {
+        manada()
+        for (f in servidor.filas) {
+            val crudo = String(Base64.getDecoder().decode(f.contenido))
+            for (dato in listOf("Luna", "Ema", "Desayuno")) assertFalse(dato in crudo)
+        }
+        assertTrue(servidor.filas.isNotEmpty())
+    }
+
+    @Test fun loQueMarcaUnoLeLlegaATodos() {
+        manada()
+        ahora = hora(8, 5)
+        cami.marcar(cami.hogar!!.tareas(ahora.dia(), ahora)[0])
+        listOf(cami, leo, ema).forEach { it.sincronizar() }
+        for (p in listOf(leo, ema)) {
+            assertEquals(EstadoTarea.HECHO, p.hogar!!.tareas(ahora.dia(), ahora)[0].estado)
+            assertEquals("08:05 · Cami", p.hogar!!.detalle(p.hogar!!.hechos[0]))
+        }
+    }
+
+    @Test fun sinSenalSeGuardaYSeMandaDespues() {
+        manada()
+        val disco = carpeta()
+        val vale = telefono(disco)
+        sumar("Vale", Rol.DUENO, leo, vale)
+        servidor.sinSenal = true
+        vale.guardar(Tipo.PESO, datos("kg" to 12, "fecha" to "2026-12-28"))
+        vale.sincronizar()
+        assertEquals(Conexion.SIN_CONEXION, vale.conexion)
+        // Ni cerrar la app lo pierde.
+        val despues = telefono(disco)
+        assertEquals(1, despues.hogar!!.pesos.size)
+        assertEquals(1, despues.hogar!!.pendientes.size)
+        servidor.sinSenal = false
+        despues.sincronizar()
+        leo.sincronizar()
+        assertEquals(Conexion.AL_DIA, despues.conexion)
+        assertTrue(despues.hogar!!.pendientes.isEmpty())
+        assertEquals(1, leo.hogar!!.pesos.size)
+    }
+
+    @Test fun siSeCortaLaRespuestaNadaSePierdeNiSeRepite() {
+        manada()
+        leo.guardar(Tipo.PESO, datos("kg" to 12, "fecha" to "2026-12-28"))
+        servidor.cortarRespuesta = true
+        leo.sincronizar()
+        assertEquals(1, leo.hogar!!.pendientes.size)
+        leo.sincronizar()
+        ema.sincronizar()
+        assertEquals(1, ema.hogar!!.pesos.size)
+        assertEquals(leo.hogar!!.foto, ema.hogar!!.foto)
+
+        // Lo mismo al entrar: el enlace no queda perdido.
+        val i = leo.invitar(Persona(leo.guardar(Tipo.PERSONA, datos("nombre" to "Vale", "rol" to "dueno"))!!))
+        val vale = telefono()
+        servidor.cortarRespuesta = true
+        falla("No hay conexión") { vale.entrar(i) }
+        vale.entrar(i)
+        assertEquals("Vale", vale.yo?.nombre)
+    }
+
+    @Test fun loQueCambiaMientrasSubeSigueSuCamino() {
+        manada()
+        val id = leo.guardar(Tipo.PESO, datos("kg" to 12, "fecha" to "2026-12-28"))!!.id
+        servidor.alSincronizar = { leo.guardar(Tipo.PESO, datos("kg" to 13), id) }
+        leo.sincronizar()
+        ema.sincronizar()
+        assertEquals(listOf(13.0), ema.hogar!!.pesos.map { it.kg })
+        assertTrue(leo.hogar!!.pendientes.isEmpty())
+    }
+
+    @Test fun unCuidadorNoInvitaNiCambiaLoQueNoEsSuyoNiRecibeFotos() {
+        manada()
+        falla("No se pudo") { cami.invitar(cami.yo!!) }
+        cami.guardar(Tipo.MASCOTA, datos("nombre" to "Otra"), cami.hogar!!.mascota!!.id)
+        cami.guardar(Tipo.PERSONA, datos("rol" to "dueno"), cami.yo!!.id)
+        leo.guardar(Tipo.FOTO, datos("jpg" to "x"), "foto-0001")
+        listOf(cami, leo, ema, cami).forEach { it.sincronizar() }
+        for (p in listOf(leo, ema)) {
+            assertEquals("Luna", p.hogar!!.mascota?.nombre)
+            assertEquals(Rol.CUIDADOR, p.hogar!!.personas.first { it.nombre == "Cami" }.rol)
+        }
+        assertNotNull(ema.hogar!!["foto-0001"])
+        assertNull(cami.hogar!!["foto-0001"])
+    }
+
+    @Test fun alSacarAAlguienDejaDeRecibir() {
+        manada()
+        servidor.sinSenal = true
+        leo.borrar(cami.yo!!.id)
+        leo.sincronizar()
+        servidor.sinSenal = false
+        leo.sincronizar()
+        cami.sincronizar()
+        assertEquals(true, cami.hogar?.enlace?.fuera)
+        assertEquals(2, leo.hogar!!.personas.size)
+        assertEquals(false, ema.hogar?.enlace?.fuera)
+        // Y puede volver con otra invitación.
+        sumar("Cami", Rol.CUIDADOR, leo, cami)
+        assertEquals("Cami", cami.yo?.nombre)
+        assertEquals(1, cami.hogares.size)
+    }
+
+    @Test fun nadieUsaPorErrorLaInvitacionDeOtro() {
+        manada()
+        val i = leo.invitar(Persona(leo.guardar(Tipo.PERSONA, datos("nombre" to "Vale", "rol" to "dueno"))!!))
+        falla("es para otra persona") { leo.entrar(i) }
+        telefono().entrar(i)
+        falla("ya se usó") { telefono().entrar(i) }
+    }
+
+    @Test fun elPaseoSobreviveACerrarLaApp() {
+        val disco = carpeta()
+        val antes = telefono(disco)
+        antes.crearHogar(datos("nombre" to "Luna"), "Leo")
+        antes.empezarPaseo()
+        ahora += 34 * MINUTO
+        val servicios = Mudos()
+        val despues = telefono(disco, servicios)
+        assertTrue(servicios.enPaseo)
+        despues.terminarPaseo(pipi = true, popo = false, nota = null)
+        assertEquals("07:00 · Leo · 34 min · pipí", despues.hogar!!.detalle(despues.hogar!!.hechos[0]))
+        assertFalse(servicios.enPaseo)
+        assertNull(telefono(disco).paseo)
+    }
+
+    @Test fun quitarUnaMascotaLaBorraDelTelefono() {
+        val disco = carpeta()
+        val p = telefono(disco)
+        p.crearHogar(datos("nombre" to "Luna"), "Leo")
+        p.crearHogar(datos("nombre" to "Mora"), "Leo")
+        assertEquals("Mora", p.hogar?.mascota?.nombre)
+        p.olvidar(p.hogar!!)
+        assertEquals("Luna", p.hogar?.mascota?.nombre)
+        assertEquals(1, telefono(disco).hogares.size)
+    }
+
+    @Test fun avisaSiNoPudoGuardar() {
+        // Una carpeta que no se puede crear: es un archivo.
+        val p = telefono(File.createTempFile("pulga", null))
+        p.crearHogar(datos("nombre" to "Luna"), "Leo")
+        assertNotNull(p.falla)
+    }
+}

@@ -1,0 +1,292 @@
+package cl.urcalab.pulga
+
+import java.util.TimeZone
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class DatosTest {
+    // Fusión
+
+    @Test fun dosTelefonosQueMarcanCosasDistintasQuedanConLasDos() {
+        val a = Hogar("hogar-0001")
+        a.poner(Tipo.HECHO, "1", datos("clase" to "comida"), "A")
+        val b = Hogar("hogar-0001")
+        b.poner(Tipo.HECHO, "2", datos("clase" to "paseo"), "B")
+        val antes = a.todos
+        a.fusionar(b.todos)
+        b.fusionar(antes)
+        assertEquals(2, a.hechos.size)
+        assertEquals(a.foto, b.foto)
+    }
+
+    @Test fun sePuedeCorregirLoDeUnTelefonoConLaHoraAdelantada() {
+        val otro = Hogar("hogar-0001")
+        otro.poner(Tipo.MASCOTA, "m", datos("nombre" to "Frutila"), "B", hora(8, ano = 2031))
+        val h = Hogar("hogar-0001", otro.todos)
+        h.poner(Tipo.MASCOTA, "m", datos("nombre" to "Luna"))
+        otro.fusionar(h.todos)
+        assertEquals("Luna", otro.mascota?.nombre)
+    }
+
+    @Test fun loBorradoNoReviveConUnaCopiaVieja() {
+        val h = Hogar("hogar-0001")
+        h.poner(Tipo.PESO, "p", datos("kg" to 12))
+        val viejo = h.todos
+        h.borrar("p", "A", hora(8, 1))
+        h.fusionar(viejo)
+        assertTrue(h.pesos.isEmpty())
+    }
+
+    @Test fun cualquierOrdenLlegaALoMismo() {
+        repeat(200) { ronda ->
+            val equipos = List(4) { Hogar("hogar-0001") }
+            repeat(40) {
+                val i = (0..3).random()
+                val id = "r${(0..7).random()}"
+                val ahora = hora(8, (0..29).random())
+                if ((0..4).random() == 0) equipos[i].borrar(id, "E$i", ahora)
+                else equipos[i].poner(Tipo.PESO, id, datos("kg" to (0..98).random()), "E$i", ahora)
+                if ((0..3).random() == 0) equipos.random().fusionar(equipos[i].todos)
+            }
+            val resultados = List(4) {
+                val destino = Hogar("hogar-0001")
+                (equipos + equipos.random()).shuffled().forEach { destino.fusionar(it.todos) }
+                destino.foto
+            }
+            assertEquals("ronda $ronda", 1, resultados.toSet().size)
+        }
+    }
+
+    @Test fun editarConservaLoQueEstaVersionNoConoceYUnNuloBorra() {
+        val h = Hogar("hogar-0001")
+        h.poner(Tipo.MASCOTA, "m", datos("nombre" to "Luna", "del-futuro" to 7, "chip" to "1"))
+        h.poner(Tipo.MASCOTA, "m", datos("chip" to null))
+        assertEquals(7L, h.mascota!!.r.largo("del-futuro"))
+        assertFalse(h.mascota!!.r.datos.has("chip"))
+    }
+
+    // Roles
+
+    private fun casa() = Hogar("hogar-0001").apply {
+        poner(Tipo.MASCOTA, "m", datos("nombre" to "Luna", "alergias" to "Pollo"))
+        poner(Tipo.PERSONA, "leo", datos("nombre" to "Leo", "rol" to "dueno"))
+        poner(Tipo.PERSONA, "cami", datos("nombre" to "Cami", "rol" to "cuidador"))
+        poner(Tipo.HECHO, "h-leo", datos("clase" to "comida", "persona" to "leo"))
+    }
+
+    @Test fun elCuidadorSoloMarcaYDeshaceLoSuyo() {
+        val casa = casa()
+        val cami = Hogar("hogar-0001", casa.todos)
+        cami.poner(Tipo.HECHO, "h1", datos("clase" to "paseo", "persona" to "cami"), "C", hora(8, 1))
+        cami.poner(Tipo.HECHO, "h2", datos("clase" to "comida", "persona" to "cami"), "C", hora(8, 1))
+        cami.poner(Tipo.MASCOTA, "m", datos("alergias" to null), "C", hora(8, 2))
+        cami.poner(Tipo.PERSONA, "cami", datos("rol" to "dueno"), "C", hora(8, 2))
+        cami.borrar("h-leo", "C", hora(8, 3))
+        val r = casa.fusionar(cami.todos, "cami", Rol.CUIDADOR)
+        assertEquals(setOf("h1", "h2", "h-leo"), casa.hechos.map { it.id }.toSet())
+        assertEquals("Pollo", casa.mascota?.alergias)
+        assertEquals(Rol.CUIDADOR, casa.persona("cami")?.rol)
+        assertEquals(3, r.rechazados)
+        cami.borrar("h2", "C", hora(8, 4))
+        casa.fusionar(cami.todos, "cami", Rol.CUIDADOR)
+        assertNull(casa["h2"])
+    }
+
+    @Test fun laVeterinariaEditaLaFichaPeroNoLaRutinaNiLaManada() {
+        val casa = casa()
+        val vet = Hogar("hogar-0001", casa.todos)
+        vet.poner(Tipo.MASCOTA, "m", datos("alergias" to "Trigo"), "V", hora(8, 1))
+        vet.poner(Tipo.SALUD, "s", datos("clase" to "vacuna"), "V", hora(8, 1))
+        vet.poner(Tipo.RUTINA, "r", datos("clase" to "comida"), "V", hora(8, 1))
+        vet.borrar("leo", "V", hora(8, 1))
+        vet.borrar("h-leo", "V", hora(8, 1))
+        val r = casa.fusionar(vet.todos, "vet", Rol.VETERINARIA)
+        assertEquals("Trigo", casa.mascota?.alergias)
+        assertEquals(1, casa.salud.size)
+        assertEquals(3, r.rechazados)
+    }
+
+    @Test fun unRolDesconocidoRecibeElPermisoMinimo() {
+        assertEquals(Rol.DUENO, Rol.leer("familia"))
+        assertEquals(Rol.DUENO, Rol.leer(null))
+        assertEquals(Rol.CUIDADOR, Rol.leer("del-futuro"))
+    }
+
+    // Lo mismo que el iPhone. Ver ejemplos/README.md.
+
+    @Test fun entiendeLoCifradoYElEnlace() {
+        val e = ejemplo("cifrado.json")
+        fun t(campo: String) = e.getString(campo)
+        val c = Cifrado(t("clave"), t("hogar"))
+        val r = Registro.leer(e.getJSONObject("registro"))!!
+        for (leido in listOf(c.abrir(t("contenido"), t("id")), c.abrir(c.cerrar(r), r.id))) {
+            assertEquals("${r.id} ${r.tipo} ${r.marca}", "${leido!!.id} ${leido.tipo} ${leido.marca}")
+            assertEquals("Ñandú 🐾", leido.texto("nota"))
+            assertEquals(12.5, leido.numero("kg")!!, 0.0)
+        }
+        assertNotEquals(c.cerrar(r), c.cerrar(r))
+        // Ni otro id, ni otro hogar, ni otra clave, ni un contenido cambiado.
+        assertNull(c.abrir(t("contenido"), "otro"))
+        assertNull(Cifrado(t("clave"), "otro").abrir(t("contenido"), t("id")))
+        assertNull(Cifrado(Secreto.nuevo(), t("hogar")).abrir(t("contenido"), t("id")))
+        assertNull(c.abrir("BBBB" + t("contenido").drop(4), t("id")))
+        assertNull(c.abrir("", t("id")))
+
+        val i = Invitacion(t("hogar"), t("codigo"), t("clave"))
+        assertEquals(t("enlace"), i.url)
+        assertEquals(i, Invitacion.leer("Hola! Entra aquí: ${t("enlace")} 🐾"))
+        assertEquals(i, Invitacion.leer(t("enlace").replace("https://pulga.urcalab.com/i", "pulga://i")))
+        assertNull(Invitacion.leer(t("enlace").dropLast(1)))
+        assertNull(Invitacion.leer(t("enlace").replace("urcalab", "otro")))
+        assertNull(Invitacion.leer(null))
+    }
+
+    @Test fun laFichaNoLlevaNadaQueDigaDeQuienEs() {
+        val caso = ejemplo("ficha.json")
+        val h = Hogar("hogar-0001")
+        h.fusionar(caso.getJSONArray("registros").objetos().map { Registro.leer(it)!! })
+        // Ida y vuelta por texto y sin importar el orden de los campos.
+        fun plano(v: Any?): Any? = when (v) {
+            is JSONObject -> v.keys().asSequence().associateWith { plano(v.get(it)) }
+            is JSONArray -> (0 until v.length()).map { plano(v.get(it)) }
+            is Number -> v.toDouble()
+            else -> v
+        }
+        assertEquals(plano(caso.getJSONObject("ficha")), plano(JSONObject("${h.ficha()}")))
+        assertTrue(Catalogo.razas("Gato").size > 10)
+    }
+
+    @Test fun enUnConflictoGanaLoMismoQueEnElIphone() {
+        val caso = ejemplo("fusion.json")
+        fun lista(n: String) = caso.getJSONArray(n).objetos().map { Registro.leer(it)!! }
+        for (orden in listOf(listOf("a", "b"), listOf("b", "a"))) {
+            val h = Hogar("hogar-0001")
+            orden.forEach { h.fusionar(lista(it)) }
+            val ganan = caso.getJSONObject("ganan")
+            assertEquals(ganan.keys().asSequence().associateWith { ganan.getString(it) }, h.todos.associate { it.id to "${it.marca}" })
+        }
+    }
+
+    // Agenda y avisos
+
+    private fun rutina(h: Hogar, id: String, clase: String, hora: String, vararg mas: Pair<String, Any?>) =
+        h.poner(Tipo.RUTINA, id, datos("clase" to clase, "titulo" to id, "hora" to hora, *mas))
+
+    @Test fun unaTareaPasaDePendienteAAtrasadaYAHecha() {
+        val h = casa()
+        rutina(h, "Desayuno", "comida", "08:00")
+        fun estado(ahora: Long) = h.tareas(ahora.dia(), ahora)[0].estado
+        assertEquals(EstadoTarea.PENDIENTE, estado(hora(8, 30)))
+        assertEquals(EstadoTarea.ATRASADO, estado(hora(8, 31)))
+        val hecho = datos("clase" to "comida", "rutina" to "Desayuno", "fecha" to "2026-12-28")
+        h.poner(Tipo.HECHO, "x", hecho)
+        assertEquals(EstadoTarea.HECHO, estado(hora(8, 31)))
+        h.poner(Tipo.HECHO, "y", hecho)
+        assertTrue(h.tareas(hora(9).dia(), hora(9))[0].repetida)
+        assertEquals(hora(8, dia = 29), h.proxima(hora(9))?.cuando)
+    }
+
+    @Test fun cadaRutinaCorreSoloSusDiasYDesdeQueExiste() {
+        val h = casa()
+        // El 28 de diciembre de 2026 es lunes.
+        rutina(h, "Martes", "paseo", "08:00", "dias" to JSONArray(listOf(2)))
+        rutina(h, "Manana", "paseo", "09:00", "desde" to "2026-12-29")
+        assertEquals(0, h.tareas(hora(7).dia(), hora(7)).size)
+        assertEquals(2, h.tareas(hora(7).dia().plusDays(1), hora(7)).size)
+    }
+
+    @Test fun elCarnetSeLeeComoElDePapel() {
+        val h = casa()
+        fun salud(id: String, vararg c: Pair<String, Any?>) = h.poner(Tipo.SALUD, id, datos(*c))
+        salud("a", "clase" to "vacuna", "titulo" to "Séxtuple", "dosis" to "1ª dosis", "fecha" to "2026-11-11",
+            "proxima" to "2026-12-01", "producto" to "Marca A", "serie" to "123A", "vence" to "2027-05-04")
+        salud("b", "clase" to "vacuna", "titulo" to "Séxtuple", "dosis" to "2ª dosis", "fecha" to "2026-12-01")
+        salud("c", "clase" to "vacuna", "titulo" to "Séxtuple", "dosis" to "Anual", "proxima" to "2027-09-27")
+        salud("d", "clase" to "antiparasitario", "titulo" to "Antiparasitario externo", "dosis" to "10 a 20 kg",
+            "producto" to "Marca B", "fecha" to "2026-12-23", "proxima" to "2027-01-23")
+        h.poner(Tipo.PESO, "peso-d", datos("fecha" to "2026-12-23", "kg" to 10.5))
+
+        val vacunas = h.hechas { it == ClaseSalud.VACUNA }
+        assertEquals(listOf("Séxtuple · 2ª dosis", "Séxtuple · 1ª dosis"), vacunas.map { it.conDosis })
+        assertEquals(listOf("Marca A", "Serie 123A · vence 4 may 2027"), h.renglones(vacunas[1]))
+        assertEquals(listOf("Marca B · 10,5\u00a0kg"), h.renglones(h.hechas { it == ClaseSalud.ANTIPARASITARIO }[0]))
+        assertEquals(10.5, h.pesos.last().kg, 0.0)
+        assertEquals(listOf("Antiparasitario externo", "Séxtuple · Anual"), h.saludPendiente().map { it.loQueToca })
+    }
+
+    @Test fun unRegistroNuevoDeLoMismoReemplazaAlPendiente() {
+        val h = casa()
+        fun salud(id: String, vararg c: Pair<String, Any?>) =
+            h.poner(Tipo.SALUD, id, datos("clase" to "vacuna", "titulo" to "Antirrábica", *c))
+        salud("a", "fecha" to "2025-12-20", "proxima" to "2026-12-20")
+        assertEquals(listOf("a"), h.saludPendiente().map { it.id })
+        salud("b", "fecha" to "2026-12-22", "proxima" to "2027-12-22")
+        assertEquals(listOf("b"), h.saludPendiente().map { it.id })
+        h.poner(Tipo.SALUD, "c", datos("clase" to "control", "titulo" to "Control", "proxima" to "2027-01-04"))
+        h.poner(Tipo.SALUD, "d", datos("clase" to "control", "titulo" to "Otro nombre", "fecha" to "2026-12-28", "cumple" to "c"))
+        assertEquals(listOf("b"), h.saludPendiente().map { it.id })
+    }
+
+    @Test fun avisaSoloAQuienLeToca() {
+        val h = casa()
+        h.poner(Tipo.PERSONA, "vet", datos("nombre" to "Vale", "rol" to "veterinaria"))
+        rutina(h, "Desayuno", "comida", "08:00", "turnos" to JSONObject().put("1", "cami"))
+        h.poner(Tipo.SALUD, "s", datos("clase" to "vacuna", "titulo" to "Antirrábica", "proxima" to "2026-12-29"))
+        fun hoy(yo: String) = planear(listOf(h to yo), hora(7)).filter { it.cuando < hora(23) }.map { it.titulo }
+        assertEquals(listOf("Luna tiene hambre: desayuno", "Desayuno sin marcar"), hoy("cami"))
+        // Que nadie lo haya hecho les importa a los dueños aunque no les tocara.
+        assertEquals(listOf("Desayuno sin marcar", "Antirrábica de Luna"), hoy("leo"))
+        assertTrue(planear(listOf(h to "vet"), hora(7)).isEmpty())
+    }
+
+    @Test fun loMarcadoDejaDeSonarYLoRecienVencidoSuena() {
+        val h = casa()
+        rutina(h, "Desayuno", "comida", "08:00")
+        fun entre(desde: Long, hasta: Long) =
+            planear(listOf(h to "leo"), hasta, desde).filter { it.cuando <= hasta }.map { it.titulo }
+        assertEquals(1, entre(hora(7, 59), hora(8)).size)
+        assertEquals(listOf("Desayuno sin marcar"), entre(hora(8), hora(8, 31)))
+        h.poner(Tipo.HECHO, "x", datos("clase" to "comida", "rutina" to "Desayuno", "fecha" to "2026-12-28"))
+        assertTrue(entre(hora(7, 59), hora(8, 31)).isEmpty())
+    }
+
+    /** En Chile el cambio de hora es a medianoche: un día al año parte a la 01:00. */
+    @Test fun elCambioDeHoraNoCorreNada() {
+        val previa = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Santiago"))
+        try {
+            var d = leerDia("2026-01-01")!!
+            repeat(800) {
+                assertEquals("08:00", d.a("08:00").hora())
+                assertEquals(d, d.a("00:00").dia())
+                d = d.plusDays(1)
+            }
+        } finally { TimeZone.setDefault(previa) }
+    }
+
+    @Test fun textos() {
+        val ahora = hora(9)
+        assertEquals("7 meses", edad("2026-05-10", ahora))
+        assertEquals("2 años y 1 mes", edad("2024-11-28", ahora))
+        assertEquals("2 semanas", edad("2026-12-14", ahora))
+        assertNull(edad("2027-01-01", ahora))
+        assertEquals("Venció hace 2 días", cuantoFalta("2026-12-26", ahora))
+        assertEquals("En 12 meses", cuantoFalta("2027-12-28", ahora))
+        assertEquals("32,5\u00a0kg", kilos(32.5))
+        assertEquals("32\u00a0kg", kilos(32.0))
+        assertEquals(12.5, leerKilos(" 12,5 ")!!, 0.0)
+        assertNull(leerKilos("NaN"))
+        assertEquals("34 min", duracionTexto((34 * 60 + 5) * 1000L))
+        assertEquals("1 h 5 min", duracionTexto(65 * MINUTO))
+        assertEquals("Lunes 28 de diciembre", fechaLarga(ahora.dia()))
+        assertEquals("28 dic 2026", fechaCorta("2026-12-28"))
+    }
+
+    /** Lo lee otro programa: ver la salida en build/qr.txt. */
+    @Test fun elQrCabeYSeEscribe() {
+        val m = Qr.crear(ejemplo("cifrado.json").getString("enlace"))
+        java.io.File("build/qr.txt").writeText(m.joinToString("\n") { f -> f.joinToString("") { if (it) "1" else "0" } })
+    }
+}

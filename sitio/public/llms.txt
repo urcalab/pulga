@@ -1,0 +1,19 @@
+# Pulga
+
+> App para cuidar a una mascota entre varias personas: comidas, paseos, remedios, vacunas, peso y emergencias. Gratis, sin cuentas y funciona sin conexión. Muy pronto en iPhone y Android.
+
+- Cada persona de la manada tiene los datos en su teléfono y recibe un aviso cuando otra marca algo.
+- Hay tres roles: dueños, quien la cuida y veterinaria. Se invita con un código QR.
+- Lo que comparte la manada viaja cifrado y Urcalab no puede leerlo.
+- Aparte, Urcalab recibe una ficha de la mascota sin nombres. Viene encendida y se puede apagar.
+- Pulga no diagnostica ni receta. En una emergencia hay que llamar a la veterinaria.
+
+## Páginas
+
+- [Inicio](https://pulga.urcalab.com/): qué hace la app
+- [Privacidad](https://pulga.urcalab.com/privacidad): qué datos guarda, cuáles se pueden leer y cómo borrarlos
+- [Términos](https://pulga.urcalab.com/terminos): reglas de uso
+
+## Contacto
+
+- ivan@urcalab.com, de Urcalab (Wolf Technology SpA), Chile

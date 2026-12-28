@@ -1,0 +1,450 @@
+import Foundation
+import Observation
+
+/// Lo que la app le pide al teléfono. En las pruebas no hace nada.
+@MainActor protocol Servicios {
+  /// Vuelve a programar los avisos.
+  func alCambiar(_ pulga: Pulga)
+  func paseoEmpezo(_ nombre: String, _ inicio: Date)
+  func paseoTermino()
+  func pedirPermiso() async
+  /// Si los avisos de este teléfono van a sonar.
+  func avisosPermitidos() async -> Bool
+  /// Suena ahora en este teléfono.
+  func avisar(_ n: Novedad)
+}
+
+enum Conexion { case alDia, sinConexion, lleno }
+
+@MainActor @Observable final class Pulga {
+  private(set) var ajustes: Ajustes
+  private(set) var hogares: [Hogar]
+  private(set) var avisosApagados = false
+  private(set) var conexion = Conexion.alDia
+  /// Se muestra si el teléfono no pudo guardar, por ejemplo por falta de espacio.
+  var falla: String?
+
+  /// Por dónde le llegan notificaciones a este teléfono, cuando ya se sabe.
+  @ObservationIgnored var destino: (plataforma: String, token: String)?
+  @ObservationIgnored let ahora: () -> Date
+  private let almacen: Almacen
+  private let servicios: Servicios
+  private let red: Red
+  @ObservationIgnored private var sincronizando: Task<Void, Never>?
+  @ObservationIgnored private var espera: Task<Void, Never>?
+  /// Para que reintentar una invitación con mala señal no la dé por usada.
+  @ObservationIgnored private var tokens: [String: String] = [:]
+
+  init(
+    _ almacen: Almacen, _ servicios: Servicios, _ red: Red, ahora: @escaping () -> Date = Date.init
+  ) {
+    self.almacen = almacen
+    self.servicios = servicios
+    self.red = red
+    self.ahora = ahora
+    ajustes = almacen.leerAjustes()
+    hogares = almacen.leerHogares()
+    // Si el teléfono se reinició a medio paseo, el cronómetro vuelve a salir.
+    if let p = ajustes.paseo, let h = hogares.first(where: { $0.id == p.hogar }) {
+      servicios.paseoEmpezo(h.mascota?.nombre ?? "Tu mascota", p.inicio)
+    }
+  }
+
+  var hogar: Hogar? { hogares.first { $0.id == ajustes.hogarActivo } ?? hogares.first }
+  var yo: Persona? { hogar.flatMap(yoEn) }
+  func yoEn(_ h: Hogar) -> Persona? { h.persona(ajustes.yo[h.id]) }
+  var soyDueno: Bool { yo?.rol == .dueno }
+  func puedo(_ tipo: String) -> Bool { yo?.rol.edita(tipo) ?? false }
+
+  /// La app volvió a primer plano: se corre la ventana de avisos programados.
+  func refrescar() async {
+    servicios.alCambiar(self)
+    avisosApagados = await !servicios.avisosPermitidos()
+  }
+
+  func pedirPermiso() async {
+    await servicios.pedirPermiso()
+    await refrescar()
+  }
+
+  // MARK: Hogares y personas
+
+  func crearHogar(mascota: Datos, miNombre: String, compartirFicha: Bool = false) {
+    var h = Hogar()
+    h.guardar(Tipo.mascota, mascota, equipo: ajustes.equipo, ahora: ahora())
+    let yo = h.guardar(
+      Tipo.persona, ["nombre": .texto(miNombre), "rol": "dueno", "color": 0],
+      equipo: ajustes.equipo, ahora: ahora())
+    hogares.append(h)
+    guardarHogar(h)
+    cambiarAjustes {
+      $0.hogarActivo = h.id
+      $0.yo[h.id] = yo.id
+    }
+    if compartirFicha { self.compartirFicha(true) }
+  }
+
+  /// La ficha sin nombres de la mascota activa. Apagarla la borra del servidor.
+  func compartirFicha(_ si: Bool) {
+    guard soyDueno, let h = hogar, let id = h.idFicha, si != (h.secretoFicha != nil) else { return }
+    if si {
+      guardar(Tipo.ficha, ["secreto": .texto(Secreto.nuevo())], id: id)
+    } else {
+      borrar(id)
+    }
+  }
+
+  func activar(_ h: Hogar) { cambiarAjustes { $0.hogarActivo = h.id } }
+
+  /// Saca un hogar de este teléfono. Los demás conservan su copia.
+  func olvidar(_ h: Hogar) {
+    if let e = h.enlace, e.creada, let yo = ajustes.yo[h.id] {
+      // Si no hay señal no importa: este teléfono ya no guarda el token.
+      Task { [red] in _ = try? await red.pedir("DELETE", "manadas/\(h.id)/miembros/\(yo)", token: e.token, nil) }
+    }
+    if ajustes.paseo?.hogar == h.id { descartarPaseo() }
+    // Si no queda otro dueño que la mantenga, su ficha se borra del servidor.
+    let hayOtro = h.enlace?.creada == true && h.personas.filter { $0.rol == .dueno }.count > 1
+    let ficha = hayOtro ? nil : ajustes.fichas[h.id]
+    hogares.removeAll { $0.id == h.id }
+    cambiarAjustes {
+      $0.yo[h.id] = nil
+      $0.fichas[h.id] = nil
+      if let ficha { $0.fichasPorBorrar.append(ficha.secreto) }
+      if $0.hogarActivo == h.id { $0.hogarActivo = hogares.first?.id }
+    }
+    almacen.borrarHogar(h.id)
+    if ficha != nil { sincronizarPronto() }
+  }
+
+  // MARK: Datos
+
+  /// Guarda en el hogar activo. Al editar conserva los campos que no se tocan,
+  /// incluidos los que agregue una versión más nueva; un nulo borra el campo.
+  @discardableResult
+  func guardar(_ tipo: String, _ datos: Datos, id: String? = nil) -> Registro? {
+    cambiarHogar { h in
+      let antes = h[id]
+      let r = h.guardar(
+        tipo, (antes?.datos ?? [:]).merging(datos) { $1 }, id: id, equipo: ajustes.equipo,
+        ahora: ahora())
+      if h.enlace?.creada == true, let yo = yoEn(h),
+        let n = h.novedad(de: r, antes: antes, yo: yo, ahora: ahora())
+      {
+        h.contar(n)
+      }
+      return r
+    }
+  }
+
+  func borrar(_ id: String) {
+    cambiarHogar { h in
+      if h.enlace != nil, h.persona(id) != nil { h.enlace?.porSacar.append(id) }
+      h.borrar(id, equipo: ajustes.equipo, ahora: ahora())
+      // Se deshizo antes de que saliera: no hay nada que contar.
+      h.novedades.removeAll { $0.id == "aviso-\(id)" }
+    }
+  }
+
+  func marcar(_ t: Tarea) {
+    // Si se marca una tarea de otro día, queda a la hora en que tocaba.
+    let inicio = t.cuando.iso == ahora().iso ? ahora() : t.cuando
+    guardar(
+      Tipo.hecho,
+      [
+        "clase": .texto(t.rutina.clase.rawValue), "titulo": .texto(t.rutina.titulo),
+        "rutina": .texto(t.rutina.id), "fecha": .texto(t.cuando.iso), "inicio": .entero(inicio.ms),
+        "persona": Valor(yo?.id),
+      ])
+  }
+
+  func puedeDeshacer(_ h: Hecho) -> Bool { puedo(Tipo.hecho) || h.persona == yo?.id }
+
+  // MARK: Paseo
+
+  var paseo: PaseoEnCurso? {
+    ajustes.paseo.flatMap { $0.hogar == hogar?.id ? $0 : nil }
+  }
+
+  func empezarPaseo(_ rutina: Rutina? = nil) {
+    guard ajustes.paseo == nil, let h = hogar else { return }
+    let inicio = ahora()
+    cambiarAjustes { $0.paseo = PaseoEnCurso(hogar: h.id, inicio: inicio, rutina: rutina?.id) }
+    servicios.paseoEmpezo(h.mascota?.nombre ?? "Tu mascota", inicio)
+  }
+
+  func terminarPaseo(pipi: Bool, popo: Bool, nota: String?) {
+    guard let p = paseo, let h = hogar else { return }
+    // Primero se guarda y después se cierra: si algo falla, no se pierde.
+    guardar(
+      Tipo.hecho,
+      [
+        "clase": "paseo", "titulo": .texto(h[p.rutina]?.texto("titulo") ?? "Paseo"),
+        "rutina": Valor(p.rutina), "fecha": .texto(p.inicio.iso), "inicio": .entero(p.inicio.ms),
+        "fin": .entero(ahora().ms), "persona": Valor(yo?.id), "pipi": pipi ? true : nil,
+        "popo": popo ? true : nil, "nota": Valor(nota),
+      ])
+    descartarPaseo()
+  }
+
+  func descartarPaseo() {
+    cambiarAjustes { $0.paseo = nil }
+    servicios.paseoTermino()
+  }
+
+  // MARK: Sincronizar
+
+  /// Junta varios cambios seguidos en un solo pedido.
+  private func sincronizarPronto() {
+    guard
+      hogar?.enlace != nil || hogar?.secretoFicha != nil || !ajustes.fichas.isEmpty
+        || !ajustes.fichasPorBorrar.isEmpty
+    else { return }
+    espera?.cancel()
+    espera = Task {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { await sincronizar() }
+    }
+  }
+
+  /// Sube lo pendiente y trae lo nuevo. Sin señal no pasa nada: todo sigue
+  /// guardado y se manda la próxima vez.
+  func sincronizar() async {
+    while let t = sincronizando { await t.value }
+    let t = Task {
+      for h in hogares {
+        do { try await sincronizar(h.id) } catch { conexion = .sinConexion }
+      }
+      // Sin señal quedan para la próxima.
+      try? await mandarFichas()
+      sincronizando = nil
+    }
+    sincronizando = t
+    await t.value
+  }
+
+  private func sincronizar(_ id: String) async throws {
+    var falta = true
+    while falta {
+      guard let h = hogares.first(where: { $0.id == id }), let e = h.enlace, e.creada, !e.fuera,
+        let cifrado = Cifrado(clave: e.clave, hogar: id)
+      else { return }
+      let lote = h.lote(cifrado)
+      let novedades = h.novedades.suffix(20)
+      let avisos = novedades.filter { $0.cuando.minutos(Novedad.dura) > ahora() }
+        .compactMap { n in
+          (try? cifrado.cerrar(n.registro)).map {
+            ["id": n.id, "para": n.para.rawValue, "contenido": $0]
+          }
+        }
+      let r = try await red.pedir(
+        "POST", "manadas/\(id)/sync", token: e.token,
+        [
+          "desde": e.hasta, "avisos": avisos,
+          "cambios": lote.map {
+            [
+              "id": $0.registro.id, "contenido": $0.contenido,
+              "privado": $0.registro.tipo == Tipo.foto,
+            ]
+          },
+        ])
+      switch r.estado {
+      case 200: conexion = .alDia
+      case 401:
+        cambiar(id) { $0.enlace?.fuera = true }
+        return
+      case 413:
+        conexion = .lleno
+        return
+      default: throw Problema.sinConexion
+      }
+      let llegaron = (r.json["registros"] as? [[String: Any]] ?? []).compactMap {
+        j -> (Registro, String, Rol)? in
+        guard let rid = j["id"] as? String, let autor = j["autor"] as? String,
+          let contenido = j["contenido"] as? String, let registro = cifrado.abrir(contenido, id: rid)
+        else { return nil }
+        return (registro, autor, Rol(j["rol"] as? String))
+      }
+      let hasta = r.json["hasta"] as? Int ?? e.hasta
+      var repetidas: [Novedad] = []
+      if !lote.isEmpty || hasta != e.hasta || !novedades.isEmpty {
+        cambiar(id) { h in
+          h.subidos(lote.map(\.registro))
+          h.novedades.removeAll { novedades.contains($0) }
+          for (registro, autor, rol) in llegaron {
+            let nuevo = h.fusionar([registro], autor: (autor, rol)).nuevos > 0
+            if nuevo, let yo = yoEn(h), let n = h.repetida(registro, yo: yo, ahora: ahora()) {
+              repetidas.append(n)
+              h.contar(n)
+            }
+          }
+          h.enlace?.hasta = hasta
+        }
+      }
+      repetidas.forEach(servicios.avisar)
+      let quedan = hogares.first { $0.id == id }?.pendientes.isEmpty == false
+      falta = !repetidas.isEmpty || r.json["mas"] as? Bool == true || (!lote.isEmpty && quedan)
+    }
+    try await sacarPendientes(id)
+    try await registrarDestino(id)
+  }
+
+  /// Le dice al servidor a dónde mandar las notificaciones de esta manada.
+  private func registrarDestino(_ id: String) async throws {
+    guard let destino, let e = hogares.first(where: { $0.id == id })?.enlace,
+      e.push != destino.token
+    else { return }
+    let r = try await red.pedir(
+      "POST", "manadas/\(id)/telefono", token: e.token,
+      ["plataforma": destino.plataforma, "destino": destino.token])
+    if r.estado == 200 { cambiar(id) { $0.enlace?.push = destino.token } }
+  }
+
+  /// Manda las fichas que cambiaron y borra las que se apagaron. Solo desde los
+  /// teléfonos de los dueños.
+  private func mandarFichas() async throws {
+    for h in hogares where yoEn(h)?.rol == .dueno && h.enlace?.fuera != true {
+      let previa = ajustes.fichas[h.id]
+      if let previa, previa.secreto != h.secretoFicha {
+        cambiarAjustes {
+          $0.fichas[h.id] = nil
+          $0.fichasPorBorrar.append(previa.secreto)
+        }
+      }
+      guard let secreto = h.secretoFicha, let ficha = h.ficha(),
+        let datos = try? JSONSerialization.data(withJSONObject: ficha, options: .sortedKeys)
+      else { continue }
+      let nueva = FichaEnviada(secreto: secreto, contenido: String(decoding: datos, as: UTF8.self))
+      if nueva == previa { continue }
+      let r = try await red.pedir("PUT", "fichas", token: secreto, ficha)
+      guard r.estado == 200 else { throw Problema.sinConexion }
+      // Si la quitaron mientras se mandaba, queda anotada para borrarse.
+      cambiarAjustes {
+        if hogares.contains(where: { $0.id == h.id }) {
+          $0.fichas[h.id] = nueva
+        } else {
+          $0.fichasPorBorrar.append(secreto)
+        }
+      }
+    }
+    for secreto in ajustes.fichasPorBorrar {
+      let r = try await red.pedir("DELETE", "fichas", token: secreto, nil)
+      guard r.estado == 200 else { throw Problema.sinConexion }
+      cambiarAjustes { $0.fichasPorBorrar.removeAll { $0 == secreto } }
+    }
+  }
+
+  private func sacarPendientes(_ id: String) async throws {
+    while let e = hogares.first(where: { $0.id == id })?.enlace, let persona = e.porSacar.first {
+      let r = try await red.pedir("DELETE", "manadas/\(id)/miembros/\(persona)", token: e.token, nil)
+      guard [200, 403].contains(r.estado) else { throw Problema.sinConexion }
+      cambiar(id) { $0.enlace?.porSacar.removeAll { $0 == persona } }
+    }
+  }
+
+  /// Un enlace para que `p` entre a la manada. Sirve una vez y dura siete días.
+  func invitar(_ p: Persona) async throws -> Invitacion {
+    guard let h = hogar, let yo else { throw Problema.sinConexion }
+    if h.enlace == nil { cambiar(h.id) { $0.enlace = Enlace() } }
+    let e = hogares.first { $0.id == h.id }!.enlace!
+    if !e.creada {
+      try await exigir(red.pedir("POST", "manadas/\(h.id)", token: e.token, ["persona": yo.id]))
+      cambiar(h.id) { $0.enlace?.creada = true }
+    }
+    // Primero los datos: quien entra tiene que encontrar algo.
+    await sincronizar()
+    guard conexion == .alDia else {
+      throw conexion == .lleno
+        ? Problema("No queda espacio para sincronizar. Borra fotos antiguas de la ficha.")
+        : Problema.sinConexion
+    }
+    let codigo = Secreto.nuevo()
+    try await exigir(
+      red.pedir(
+        "POST", "manadas/\(h.id)/invitaciones", token: e.token,
+        ["codigo": codigo, "persona": p.id, "rol": p.rol.rawValue]))
+    return Invitacion(hogar: h.id, codigo: codigo, clave: e.clave)
+  }
+
+  /// Entra a una manada con el enlace que mandó un dueño.
+  func entrar(_ i: Invitacion) async throws {
+    let previo = hogares.first { $0.id == i.hogar }
+    if let previo, previo.enlace?.fuera != true {
+      let m = previo.mascota?.nombre ?? "esta mascota"
+      throw Problema("Ya estás en la manada de \(m). Si el enlace es para otra persona, ábrelo en su teléfono.")
+    }
+    let token = tokens[i.codigo] ?? Secreto.nuevo()
+    tokens[i.codigo] = token
+    let r: Respuesta
+    do {
+      r = try await red.pedir("POST", "manadas/\(i.hogar)/entrar", token: token, ["codigo": i.codigo])
+    } catch { throw Problema.sinConexion }
+    if r.estado == 410 {
+      throw Problema("Esta invitación ya se usó o venció. Pide que te manden otra.")
+    }
+    try exigir(r)
+    guard let persona = r.json["persona"] as? String else { throw Problema.sinConexion }
+    // Lo que había de antes se vuelve a traer completo.
+    hogares.removeAll { $0.id == i.hogar }
+    let h = Hogar(i.hogar, enlace: Enlace(token: token, clave: i.clave))
+    hogares.append(h)
+    guardarHogar(h)
+    cambiarAjustes {
+      $0.hogarActivo = h.id
+      $0.yo[h.id] = persona
+    }
+    await sincronizar()
+    // Con los datos ya aquí, los dueños se enteran de quién entró.
+    if let h = hogares.first(where: { $0.id == i.hogar }), let yo = yoEn(h) {
+      cambiar(h.id) { $0.contar(h.entro(yo, ahora: ahora())) }
+      await sincronizar()
+    }
+  }
+
+  private func exigir(_ r: Respuesta) throws {
+    guard r.estado == 200 else {
+      throw r.estado == 429 || r.estado >= 500
+        ? Problema("El servidor no pudo responder. Intenta de nuevo en un minuto.")
+        : Problema("No se pudo completar. Actualiza Pulga e intenta de nuevo.")
+    }
+  }
+
+  // MARK: Interno
+
+  @discardableResult
+  private func cambiarHogar<T>(_ cambio: (inout Hogar) -> T) -> T? {
+    guard var h = hogar, let i = hogares.firstIndex(where: { $0.id == h.id }) else { return nil }
+    let resultado = cambio(&h)
+    hogares[i] = h
+    guardarHogar(h)
+    servicios.alCambiar(self)
+    sincronizarPronto()
+    return resultado
+  }
+
+  /// Como `cambiarHogar`, para lo que llega o se anota al sincronizar.
+  private func cambiar(_ id: String, _ cambio: (inout Hogar) -> Void) {
+    guard let i = hogares.firstIndex(where: { $0.id == id }) else { return }
+    var h = hogares[i]
+    cambio(&h)
+    hogares[i] = h
+    guardarHogar(h)
+    servicios.alCambiar(self)
+  }
+
+  private func cambiarAjustes(_ cambio: (inout Ajustes) -> Void) {
+    var nuevos = ajustes
+    cambio(&nuevos)
+    ajustes = nuevos
+    intentar { try almacen.guardar(nuevos) }
+    servicios.alCambiar(self)
+  }
+
+  private func guardarHogar(_ h: Hogar) { intentar { try almacen.guardar(h) } }
+
+  private func intentar(_ accion: () throws -> Void) {
+    do { try accion() } catch {
+      falla = "No se pudo guardar el último cambio. Revisa si queda espacio en el teléfono."
+    }
+  }
+}

@@ -1,0 +1,137 @@
+---
+import { Picture } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Perrita from '../components/Perrita.astro';
+import Aviso from '../components/Aviso.astro';
+import hoy from '../img/hoy.png';
+import salud from '../img/salud.png';
+import sos from '../img/sos.png';
+
+const pantallas = [
+  { foto: hoy, titulo: 'Su día', texto: 'Quién le dio, quién la paseó y a qué hora.', alt: 'Pantalla Hoy: el desayuno lo marcó Cami a las 08:02, el paseo Vale y el antibiótico Leo. Falta el paseo de la tarde.' },
+  { foto: salud, titulo: 'Su salud', texto: 'Vacunas, remedios y peso, con la fecha de lo que viene.', alt: 'Pantalla Salud: alergias, chip, notas y las próximas vacunas con su fecha.' },
+  { foto: sos, titulo: 'El botón rojo', texto: 'La clínica, sus alergias y sus remedios, a un toque.', alt: 'Pantalla Emergencia: botón para llamar a la clínica, mapa y lo que hay que decirle al veterinario.' },
+];
+const avisos = [
+  { titulo: 'Desayuno de Luna, dos veces', cuerpo: 'Cami lo marcó a las 08:02 y Leo a las 08:10.', nota: 'Para que nadie más le crea la cara de hambre.' },
+  { titulo: 'Vale paseó a Luna', cuerpo: '32 min · pipí · popó', nota: 'Llega apenas termina el paseo, estés donde estés.' },
+  { titulo: 'Antibiótico sin marcar', cuerpo: 'Le tocaba a Leo. Si ya se hizo, márcalo en Pulga.', nota: 'A la media hora, para alcanzar a dárselo.' },
+  { titulo: 'Antirrábica de Luna', cuerpo: 'Es en una semana.', nota: 'También el día anterior y el mismo día.' },
+];
+const roles = ['Dueños', 'Quien la cuida', 'Veterinaria'];
+const permisos: [string, boolean[]][] = [
+  ['Ver su rutina y sus emergencias', [true, true, true]],
+  ['Marcar comidas, paseos y remedios', [true, true, false]],
+  ['Anotar vacunas y peso', [true, false, true]],
+  ['Ver fotos de sus documentos', [true, false, true]],
+  ['Repartir turnos e invitar', [true, false, false]],
+];
+const descripcion = 'Comidas, paseos, vacunas y emergencias de tu mascota, en el teléfono de todos los que la cuidan. Gratis, sin cuentas y funciona sin señal.';
+const datos = {
+  '@context': 'https://schema.org',
+  '@type': 'MobileApplication',
+  name: 'Pulga',
+  description: descripcion,
+  url: 'https://pulga.urcalab.com/',
+  image: 'https://pulga.urcalab.com/compartir.jpg',
+  operatingSystem: 'iOS, Android',
+  applicationCategory: 'LifestyleApplication',
+  inLanguage: 'es',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'CLP' },
+  publisher: { '@type': 'Organization', name: 'Urcalab', url: 'https://urcalab.com' },
+};
+---
+
+<Base titulo="Pulga: el cuidado de tu mascota, entre todos" descripcion={descripcion} datos={datos}>
+  <svg width="0" height="0" class="simbolos" aria-hidden="true">
+    <symbol id="huella" viewBox="0 0 24 24">
+      <ellipse cx="4.6" cy="11" rx="2.3" ry="3"></ellipse><ellipse cx="9.2" cy="5.8" rx="2.4" ry="3.3"></ellipse>
+      <ellipse cx="14.8" cy="5.8" rx="2.4" ry="3.3"></ellipse><ellipse cx="19.4" cy="11" rx="2.3" ry="3"></ellipse>
+      <path d="M12 11c3.4 0 6.6 4 6.6 7.2 0 2-1.500 3.100-3.300 3.100-1.300 0-2.100-.6-3.300-.6s-2 .6-3.300.6c-1.800 0-3.300-1.100-3.300-3.100C5.400 15 8.600 11 12 11Z"></path>
+    </symbol>
+  </svg>
+
+  <header class="barra ancho"><a class="marca" href="/">Pulga</a><span class="g">Muy pronto en iPhone y Android</span></header>
+
+  <main id="contenido">
+    <section class="portada ancho">
+      <div class="pregunta">
+        <h1><span class="signo">¿</span>Ya<br />comió<span class="signo">?</span><span class="punto" aria-hidden="true">.</span></h1>
+        <p class="bajada">Pulga junta las comidas, los paseos y la salud de tu mascota en el teléfono de todos los que la cuidan.</p>
+        <label class="tarea">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v6a2.500 2.500 0 0 0 5 0V2M8.500 10.500V22M17 22v-7h-2.500V7c0-3 1-5 2.500-5Z"></path></svg>
+          <span class="que">Desayuno<small><span class="antes">08:00</span><span class="despues" aria-hidden="true">08:02 · Leo</span></small></span>
+          <span class="marca-listo">
+            <input type="checkbox" id="desayuno" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 13 10 18.500 20 6"></path></svg>
+          </span>
+        </label>
+        <p class="pista g"><span class="antes">Tócalo, como lo harías en la app.</span><span class="despues">Listo. Nadie más tiene que preguntar.</span></p>
+      </div>
+      <div class="escena">
+        <div class="llega">
+          <p class="g">En el teléfono de Cami</p>
+          <Aviso titulo="Desayuno de Luna" cuerpo="Leo lo marcó a las 08:02." cuando="ahora" />
+        </div>
+        <Perrita />
+      </div>
+    </section>
+
+    <section class="pantallas">
+      <div class="ancho">
+        <h2>Su día, su salud y un botón rojo por si acaso</h2>
+        <ul>
+          {pantallas.map((p) => (
+            <li>
+              <div class="telefono">
+                <Picture src={p.foto} formats={['avif', 'webp']} widths={[300, 450, 640, 804]} sizes="(max-width: 820px) 74vw, 310px" alt={p.alt} loading="lazy" />
+              </div>
+              <h3>{p.titulo}</h3>
+              <p class="g">{p.texto}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section class="suena ancho">
+      <h2>Suena cuando importa</h2>
+      <ul>
+        {avisos.map((a) => (
+          <li><Aviso titulo={a.titulo} cuerpo={a.cuerpo} /><p class="g">{a.nota}</p></li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="manada ancho">
+      <div>
+        <h2>Invita a la manada</h2>
+        <p>Muestra un código QR y listo. Cada persona ve y cambia solo lo que le toca.</p>
+      </div>
+      <table>
+        <thead><tr><td></td>{roles.map((r) => <th scope="col">{r}</th>)}</tr></thead>
+        <tbody>
+          {permisos.map(([que, quienes]) => (
+            <tr>
+              <th scope="row">{que}</th>
+              {quienes.map((si) => (
+                <td>{si ? <svg viewBox="0 0 24 24" role="img" aria-label="Sí"><use href="#huella"></use></svg> : <span class="no" role="img" aria-label="No"></span>}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="sin">
+      <div class="ancho">
+        <h2>Sin cuentas, sin correos, sin clave que olvidar</h2>
+        <div class="tres">
+          <div><h3>Funciona en el cerro</h3><p>Todo está en tu teléfono. Lo que marques sin señal se manda solo cuando vuelva.</p></div>
+          <div><h3>Lo de tu casa no lo leemos</h3><p>Lo que comparte tu manada viaja cifrado, y la clave la tienen solo ustedes.</p></div>
+          <div><h3>Una ficha que puedes apagar</h3><p>Aparte recibimos datos de la mascota sin nombres, como raza, peso y vacunas. <a href="/privacidad#ficha">Qué lleva y cómo apagarla</a></p></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>

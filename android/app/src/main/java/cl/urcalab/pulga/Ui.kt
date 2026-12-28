@@ -1,0 +1,348 @@
+package cl.urcalab.pulga
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+const val TINTA = 0xFF12131A.toInt()
+const val NARANJO = 0xFFEA9230.toInt()
+const val ACENTO = 0xFFB8620E.toInt()
+const val ROJO = 0xFFB93232.toInt()
+const val GRIS = 0xFF5B5A63.toInt()
+const val SUAVE = 0xFFF6F5F3.toInt()
+const val LINEA = 0xFFE6E4E0.toInt()
+
+const val LLENO = ViewGroup.LayoutParams.MATCH_PARENT
+const val JUSTO = ViewGroup.LayoutParams.WRAP_CONTENT
+
+val NEGRITA: Typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+val GRUESA: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+
+fun Context.dp(n: Int) = (n * resources.displayMetrics.density + 0.5f).toInt()
+
+/** Con letra muy grande las filas se apilan para no apretar el texto. */
+val Context.letraGrande get() = resources.configuration.fontScale > 1.4f
+
+fun Context.fila(armar: LinearLayout.() -> Unit) = LinearLayout(this).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    armar()
+}
+
+fun Context.columna(armar: LinearLayout.() -> Unit) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    armar()
+}
+
+/** Medidas en dp; un [peso] reparte el espacio que sobra. */
+fun <V : View> LinearLayout.poner(
+    v: V, ancho: Int = if (orientation == LinearLayout.VERTICAL) LLENO else JUSTO, alto: Int = JUSTO,
+    peso: Float = 0f, arriba: Int = 0, antes: Int = 0,
+): V {
+    fun d(n: Int) = if (n > 0) context.dp(n) else n
+    addView(v, LinearLayout.LayoutParams(d(ancho), d(alto), peso).apply {
+        topMargin = context.dp(arriba)
+        leftMargin = context.dp(antes)
+    })
+    return v
+}
+
+fun LinearLayout.espacio() = poner(View(context), 0, 0, 1f)
+
+fun View.margen(h: Int, v: Int = h) = setPadding(context.dp(h), context.dp(v), context.dp(h), context.dp(v))
+
+fun Context.texto(t: CharSequence, sp: Float = 16f, color: Int = TINTA, letra: Typeface? = null) =
+    TextView(this).apply {
+        text = t
+        textSize = sp
+        setTextColor(color)
+        letra?.let { typeface = it }
+    }
+
+fun Context.titulo(t: String, sp: Float = 22f) = texto(t, sp, letra = GRUESA).apply {
+    if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+}
+
+// Íconos
+
+private var fuente: Typeface? = null
+private fun Context.fuenteIconos() =
+    fuente ?: Typeface.createFromAsset(assets, "iconos.otf").also { fuente = it }
+
+fun Context.icono(i: Icono, sp: Float = 24f, color: Int = TINTA) =
+    texto(i.letra, sp, color, fuenteIconos()).apply {
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+private class LetraIcono(private val fuente: Typeface) : MetricAffectingSpan() {
+    override fun updateDrawState(p: TextPaint) = updateMeasureState(p)
+    override fun updateMeasureState(p: TextPaint) {
+        p.typeface = fuente
+        p.baselineShift += (p.textSize * 0.18f).toInt()
+        p.textSize *= 1.25f
+    }
+}
+
+fun Context.conIcono(i: Icono, t: String): CharSequence = SpannableStringBuilder(i.letra).apply {
+    setSpan(LetraIcono(fuenteIconos()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    append("  $t")
+}
+
+// Botones
+
+fun Context.forma(color: Int, radio: Int, borde: Int? = null) = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = dp(radio).toFloat()
+    borde?.let { setStroke(dp(2), it) }
+}
+
+private fun toque(fondo: Drawable?, mascara: Drawable? = null) =
+    RippleDrawable(ColorStateList.valueOf(0x22000000), fondo, mascara)
+
+fun Context.boton(t: CharSequence, fondo: Int = NARANJO, tinta: Int = TINTA, tocar: () -> Unit) =
+    Button(this, null, 0).apply {
+        text = t
+        textSize = 17f
+        typeface = NEGRITA
+        setTextColor(tinta)
+        gravity = Gravity.CENTER
+        minHeight = dp(52)
+        margen(20, 8)
+        background = toque(forma(fondo, 26))
+        setOnClickListener { tocar() }
+    }
+
+fun Context.secundario(t: CharSequence, tocar: () -> Unit) = boton(t, SUAVE, TINTA, tocar)
+
+/** Solo texto, para acciones dentro de una fila. */
+fun Context.enlace(t: CharSequence, color: Int = ACENTO, tocar: () -> Unit) =
+    Button(this, null, 0).apply {
+        text = t
+        textSize = 16f
+        typeface = NEGRITA
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        margen(8, 4)
+        background = toque(null, forma(Color.WHITE, 12))
+        setOnClickListener { tocar() }
+    }
+
+fun Context.botonIcono(i: Icono, nombre: String, color: Int = ACENTO, tocar: () -> Unit) =
+    Button(this, null, 0).apply {
+        text = i.letra
+        textSize = 24f
+        typeface = fuenteIconos()
+        includeFontPadding = false
+        setTextColor(color)
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minHeight = dp(48)
+        contentDescription = nombre
+        background = toque(null, forma(Color.WHITE, 24))
+        setOnClickListener { tocar() }
+    }
+
+fun View.tocable(tocar: () -> Unit) {
+    background = toque(null, context.forma(Color.WHITE, 0))
+    setOnClickListener { tocar() }
+}
+
+// Piezas de las pantallas
+
+fun Context.avatar(p: Persona?, lado: Int = 40): View {
+    val colores = intArrayOf(0xF3B26B, 0xF5A8A6, 0xBCD0EA, 0xBFD8C4, 0xE3C9EE, 0xE9DDA8)
+    val v = if (p != null) {
+        texto(p.nombre.take(1).uppercase(), 0f, letra = GRUESA).apply {
+            background = forma(Color.BLACK or colores[Math.floorMod(p.color, colores.size)], lado)
+        }
+    } else {
+        icono(Icono.MANADA, 0f, GRIS).apply { background = forma(SUAVE, lado) }
+    }
+    v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, lado * 0.42f)
+    v.gravity = Gravity.CENTER
+    v.layoutParams = LinearLayout.LayoutParams(dp(lado), dp(lado))
+    v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    return v
+}
+
+fun Context.foto(jpg: String?, lado: Int): View {
+    val b = imagen(jpg)
+    val v = if (b == null) icono(Icono.HUELLA, lado * 0.4f, GRIS)
+    else ImageView(this).apply {
+        setImageBitmap(b)
+        scaleType = ImageView.ScaleType.CENTER_CROP
+    }
+    v.background = forma(SUAVE, lado)
+    v.outlineProvider = ViewOutlineProvider.BACKGROUND
+    v.clipToOutline = true
+    v.layoutParams = LinearLayout.LayoutParams(dp(lado), dp(lado))
+    return v
+}
+
+/** Fila de ícono, título, detalle y algo al final, con su línea abajo. */
+fun LinearLayout.renglon(
+    titulo: String, detalle: String? = null, inicio: View? = null, alerta: Boolean = false,
+    tocar: (() -> Unit)? = null, final: LinearLayout.() -> Unit = {},
+): LinearLayout {
+    val c = context
+    val grande = c.letraGrande
+    val caja = LinearLayout(c).apply {
+        orientation = if (grande) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = if (grande) Gravity.START else Gravity.CENTER_VERTICAL
+        minimumHeight = c.dp(64)
+        setPadding(0, c.dp(10), 0, c.dp(10))
+    }
+    val centro = c.fila {
+        if (inicio != null) {
+            val lado = inicio.layoutParams
+            addView(inicio, lado ?: LinearLayout.LayoutParams(c.dp(32), JUSTO))
+        }
+        poner(c.columna {
+            poner(c.texto(titulo, 17f, letra = NEGRITA))
+            if (!detalle.isNullOrEmpty()) {
+                poner(c.texto(detalle, 15f, if (alerta) ROJO else GRIS), arriba = 1)
+            }
+        }, 0, peso = 1f, antes = if (inicio != null) 14 else 0)
+    }
+    if (tocar != null) centro.tocable(tocar)
+    caja.addView(
+        centro, if (grande) LinearLayout.LayoutParams(LLENO, JUSTO) else LinearLayout.LayoutParams(0, JUSTO, 1f))
+    caja.addView(c.fila(final))
+    poner(caja)
+    return caja
+}
+
+fun LinearLayout.linea() = poner(View(context).apply { setBackgroundColor(LINEA) }).also {
+    it.layoutParams.height = maxOf(1, context.dp(1) / 2)
+}
+
+fun LinearLayout.seccion(t: String, accion: String? = null, tocar: () -> Unit = {}) =
+    poner(context.fila {
+        poner(context.titulo(t), 0, peso = 1f)
+        if (accion != null) poner(context.enlace(accion, tocar = tocar))
+        minimumHeight = context.dp(48)
+    }, arriba = 24)
+
+fun LinearLayout.vacio(t: String, boton: String? = null, tocar: () -> Unit = {}) {
+    poner(context.texto(t, color = GRIS), arriba = 8)
+    if (boton != null) poner(context.secundario(boton, tocar), JUSTO, arriba = 12)
+}
+
+fun LinearLayout.panel(armar: LinearLayout.() -> Unit) = poner(context.columna {
+    background = context.forma(SUAVE, 20)
+    margen(16)
+    armar()
+}, arriba = 12)
+
+/** Deja libre lo que tapan las barras del sistema y el teclado. */
+fun View.respetarBarras() = setOnApplyWindowInsetsListener { v, i ->
+    if (Build.VERSION.SDK_INT >= 30) {
+        val b = i.getInsets(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
+        v.setPadding(b.left, b.top, b.right, b.bottom)
+    } else {
+        @Suppress("DEPRECATION")
+        v.setPadding(
+            i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight,
+            i.systemWindowInsetBottom)
+    }
+    i
+}
+
+fun Activity.preguntar(titulo: String, texto: String, boton: String, accion: () -> Unit) {
+    AlertDialog.Builder(this).setTitle(titulo).setMessage(texto)
+        .setNegativeButton("Cancelar", null).setPositiveButton(boton) { _, _ -> accion() }
+        .show().getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(ROJO)
+}
+
+fun Activity.avisar(titulo: String, texto: String, boton: String = "Entendido", accion: () -> Unit = {}) {
+    if (isFinishing) return
+    AlertDialog.Builder(this).setTitle(titulo).setMessage(texto)
+        .setPositiveButton(boton) { _, _ -> accion() }.show()
+}
+
+/** Página completa que se abre encima, con su barra de arriba. */
+open class Hoja(val act: MainActivity, titulo: String, cerrar: String, final: View? = null) :
+    Dialog(act, R.style.Pulga_Hoja) {
+    val cuerpo = act.columna { setPadding(act.dp(20), act.dp(4), act.dp(20), act.dp(32)) }
+    /** Se llama cada vez que cambian los datos. */
+    var pintar: (() -> Unit)? = null
+
+    init {
+        setContentView(act.columna {
+            setBackgroundColor(Color.WHITE)
+            respetarBarras()
+            poner(act.fila {
+                margen(8, 4)
+                poner(act.enlace(cerrar) { salir() })
+                poner(act.titulo(titulo, 18f).apply { gravity = Gravity.CENTER }, 0, peso = 1f)
+                poner(final ?: act.enlace(cerrar) {}.apply { visibility = View.INVISIBLE })
+            })
+            linea()
+            poner(ScrollView(act).apply { addView(cuerpo) }, alto = 0, peso = 1f)
+        })
+        window!!.setLayout(LLENO, LLENO)
+        @Suppress("DEPRECATION")
+        window!!.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        setOnDismissListener { act.hojas -= this }
+    }
+
+    open fun salir() = dismiss()
+
+    @Deprecated("Lo llama el sistema al volver atrás")
+    override fun onBackPressed() = salir()
+
+    fun abrir() {
+        act.hojas += this
+        pintar?.invoke()
+        show()
+    }
+}
+
+// Fotos
+
+fun imagen(base64: String?): Bitmap? = base64?.let {
+    runCatching {
+        val b = java.util.Base64.getDecoder().decode(it)
+        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+    }.getOrNull()
+}
+
+fun qr(texto: String): Bitmap {
+    val m = Qr.crear(texto)
+    val lado = Qr.LADO + 8
+    val b = Bitmap.createBitmap(lado, lado, Bitmap.Config.ARGB_8888)
+    b.eraseColor(Color.WHITE)
+    for (y in m.indices) for (x in m.indices) if (m[y][x]) b.setPixel(x + 4, y + 4, Color.BLACK)
+    return b
+}
+
+fun pincel(color: Int, armar: Paint.() -> Unit = {}) =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; armar() }

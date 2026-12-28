@@ -1,0 +1,474 @@
+import XCTest
+
+@testable import Pulga
+
+/// Lo mismo que hace servidor/src/index.js, en memoria.
+final class ServidorDeMentira: Red, @unchecked Sendable {
+  struct Fila { let id, autor, rol, contenido: String; let privado: Bool; let seq: Int }
+  var miembros: [String: (persona: String, rol: String)] = [:]
+  var invitaciones: [String: (persona: String, rol: String)] = [:]
+  var filas: [Fila] = []
+  var sinSenal = false
+  /// Atiende el pedido pero la respuesta no llega.
+  var cortarRespuesta = false
+  var alSincronizar: (() async -> Void)?
+  var pedidos = 0
+  /// Secreto → ficha.
+  var fichas: [String: NSDictionary] = [:]
+  var telefonos: [String: String] = [:]
+  /// Cifrados, como los ve el servidor.
+  var avisos: [[String: String]] = []
+
+  func pedir(_ metodo: String, _ ruta: String, token: String, _ cuerpo: [String: Any]?) async throws
+    -> Respuesta
+  {
+    if sinSenal { throw URLError(.notConnectedToInternet) }
+    pedidos += 1
+    let partes = ruta.split(separator: "/").map(String.init)
+    if partes[0] == "fichas" {
+      fichas[token] = metodo == "PUT" ? cuerpo! as NSDictionary : nil
+      return Respuesta(estado: 200, json: [:])
+    }
+    let r = atender(metodo, Array(partes.dropFirst()), token, cuerpo ?? [:])
+    if ruta.hasSuffix("/sync"), let f = alSincronizar {
+      alSincronizar = nil
+      await f()
+    }
+    if cortarRespuesta {
+      cortarRespuesta = false
+      throw URLError(.networkConnectionLost)
+    }
+    return r
+  }
+
+  private func atender(_ metodo: String, _ p: [String], _ token: String, _ c: [String: Any])
+    -> Respuesta
+  {
+    func ok(_ j: [String: Any] = [:]) -> Respuesta { Respuesta(estado: 200, json: j) }
+    func no(_ e: Int) -> Respuesta { Respuesta(estado: e, json: [:]) }
+    if p.count == 1 {
+      if miembros.isEmpty { miembros[token] = (c["persona"] as! String, "dueno") }
+      return miembros[token] == nil ? no(409) : ok()
+    }
+    if p[1] == "entrar" {
+      if let i = invitaciones.removeValue(forKey: c["codigo"] as! String) {
+        miembros = miembros.filter { $0.value.persona != i.persona }
+        miembros[token] = i
+      }
+      return miembros[token].map { ok(["persona": $0.persona, "rol": $0.rol]) } ?? no(410)
+    }
+    guard let yo = miembros[token] else { return no(401) }
+    if p[1] == "invitaciones" {
+      if yo.rol != "dueno" { return no(403) }
+      invitaciones[c["codigo"] as! String] = (c["persona"] as! String, c["rol"] as! String)
+      return ok()
+    }
+    if p[1] == "miembros" {
+      miembros = miembros.filter { $0.value.persona != p[2] }
+      return ok()
+    }
+    if p[1] == "telefono" {
+      telefonos[yo.persona] = c["destino"] as? String
+      return ok()
+    }
+    avisos += c["avisos"] as! [[String: String]]
+    for x in c["cambios"] as! [[String: Any]] {
+      let id = x["id"] as! String
+      filas.removeAll { $0.id == id && $0.autor == yo.persona }
+      filas.append(
+        Fila(
+          id: id, autor: yo.persona, rol: yo.rol, contenido: x["contenido"] as! String,
+          privado: x["privado"] as! Bool, seq: (filas.map(\.seq).max() ?? 0) + 1))
+    }
+    let nuevas = filas.filter { $0.seq > c["desde"] as! Int && (!$0.privado || yo.rol != "cuidador") }
+    // Páginas chicas a propósito.
+    let pagina = nuevas.prefix(3)
+    return ok([
+      "registros": pagina.map {
+        ["id": $0.id, "autor": $0.autor, "rol": $0.rol, "contenido": $0.contenido]
+      }, "hasta": pagina.last?.seq ?? c["desde"]!, "mas": nuevas.count > 3,
+    ])
+  }
+}
+
+/// Teléfonos completos que se sincronizan, como en la vida real.
+@MainActor final class TelefonosTests: XCTestCase {
+  private var ahora = fecha(2026, 12, 28, 7)
+  private var carpetas: [URL] = []
+  private let servidor = ServidorDeMentira()
+
+  override func tearDown() async throws {
+    for c in carpetas { try? FileManager.default.removeItem(at: c) }
+  }
+
+  private func almacen() -> Almacen {
+    let c = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    carpetas.append(c)
+    return Almacen(carpeta: c)
+  }
+
+  private func telefono(_ a: Almacen? = nil, _ s: ServiciosMudos? = nil) -> Pulga {
+    Pulga(a ?? almacen(), s ?? ServiciosMudos(), servidor) { [unowned self] in ahora }
+  }
+
+  private func conManada() async throws -> (leo: Pulga, ema: Pulga, cami: Pulga) {
+    let (leo, ema, cami) = (telefono(), telefono(), telefono())
+    leo.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    leo.guardar(Tipo.rutina, ["clase": "comida", "titulo": "Desayuno", "hora": "08:00"])
+    try await sumar("Ema", .dueno, leo, ema)
+    try await sumar("Cami", .cuidador, leo, cami)
+    return (leo, ema, cami)
+  }
+
+  private func sumar(_ nombre: String, _ rol: Rol, _ de: Pulga, _ a: Pulga) async throws {
+    let r = de.guardar(Tipo.persona, ["nombre": .texto(nombre), "rol": .texto(rol.rawValue)])!
+    let enlace = try await de.invitar(Persona(r: r)).url.absoluteString
+    try await a.entrar(XCTUnwrap(Invitacion(enlace)))
+  }
+
+  private func falla(_ texto: String, linea: UInt = #line, _ accion: () async throws -> Void) async {
+    do {
+      try await accion()
+      XCTFail("tenía que fallar", line: linea)
+    } catch { XCTAssertTrue(error.localizedDescription.contains(texto), "\(error)", line: linea) }
+  }
+
+  // MARK: Novedades
+
+  /// Lo que salió hacia los demás, como lo lee uno de sus teléfonos.
+  private func salieron(_ p: Pulga) -> [String] {
+    defer { servidor.avisos = [] }
+    let c = Cifrado(clave: p.hogar!.enlace!.clave, hogar: p.hogar!.id)!
+    return servidor.avisos.map { a in
+      let r = c.abrir(a["contenido"]!, id: a["id"]!)!
+      return "\(a["para"]!): \(r.texto("titulo")!) | \(r.texto("cuerpo")!)"
+    }
+  }
+
+  func testLosDuenosSeEnteranDeLoImportante() async throws {
+    let t = try await conManada()
+    XCTAssertEqual(
+      salieron(t.leo),
+      [
+        "duenos: Ema entró a la manada de Luna | Dueño/a",
+        "duenos: Cami entró a la manada de Luna | Cuidador/a",
+      ])
+    ahora = fecha(2026, 12, 28, 8, 5)
+    t.leo.empezarPaseo()
+    ahora = ahora.minutos(20)
+    t.leo.terminarPaseo(pipi: true, popo: false, nota: nil)
+    await t.leo.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Leo paseó a Luna | 20 min · pipí"])
+    t.leo.guardar(Tipo.peso, ["fecha": "2026-12-28", "kg": 8.4])
+    await t.leo.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Luna pesa 8,4\u{a0}kg | Lo anotó Leo."])
+
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Desayuno de Luna | Cami lo marcó a las 08:25."])
+    t.cami.empezarPaseo()
+    ahora = ahora.minutos(32)
+    t.cami.terminarPaseo(pipi: true, popo: true, nota: nil)
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Cami paseó a Luna | 32 min · pipí · popó"])
+
+    t.ema.guardar(
+      Tipo.hecho, ["clase": "otra", "titulo": "Otra", "fecha": "2026-12-28", "nota": "Vomitó"])
+    t.ema.guardar(Tipo.salud, ["clase": "vacuna", "titulo": "Óctuple", "fecha": "2026-12-28"])
+    await t.ema.sincronizar()
+    XCTAssertEqual(
+      salieron(t.leo),
+      [
+        "duenos: Ema anotó algo de Luna | Otra · Vomitó",
+        "duenos: Vacuna de Luna | Óctuple. Lo anotó Ema.",
+      ])
+
+    // El peso que va con un antiparasitario no suena aparte.
+    let s = t.ema.guardar(
+      Tipo.salud, ["clase": "antiparasitario", "titulo": "Pastilla", "fecha": "2026-12-28"])!
+    t.ema.guardar(Tipo.peso, ["fecha": "2026-12-28", "kg": 8.6], id: Salud(r: s).idPeso)
+    await t.ema.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Antiparasitario de Luna | Pastilla. Lo anotó Ema."])
+  }
+
+  func testLaMismaComidaDosVecesLesSuenaATodos() async throws {
+    let t = try await conManada()
+    let servicios = ServiciosMudos()
+    let vale = telefono(nil, servicios)
+    try await sumar("Vale", .dueno, t.leo, vale)
+    _ = salieron(t.leo)
+    ahora = fecha(2026, 12, 28, 8, 2)
+    t.ema.marcar(t.ema.hogar!.tareas(ahora, ahora: ahora)[0])
+    ahora = fecha(2026, 12, 28, 8, 10)
+    vale.marcar(vale.hogar!.tareas(ahora, ahora: ahora)[0])
+    await t.ema.sincronizar()
+    await vale.sincronizar()
+    await t.ema.sincronizar()
+    let texto = "Desayuno de Luna, dos veces | Ema lo marcó a las 08:02 y Vale a las 08:10."
+    XCTAssertEqual(
+      salieron(t.leo),
+      [
+        "duenos: Desayuno de Luna | Ema lo marcó a las 08:02.",
+        "duenos: Desayuno de Luna | Vale lo marcó a las 08:10.", "todos: \(texto)",
+      ])
+    XCTAssertEqual(servicios.sonaron.map { "\($0.titulo) | \($0.cuerpo)" }, [texto])
+  }
+
+  func testLoDeshechoOVencidoNoSeCuenta() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    ahora = fecha(2026, 12, 28, 8, 5)
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    t.cami.borrar(t.cami.hogar!.hechos[0].id)
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), [])
+    servidor.sinSenal = true
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    await t.cami.sincronizar()
+    ahora = ahora.minutos(13 * 60)
+    servidor.sinSenal = false
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), [])
+    XCTAssertEqual(t.cami.hogar!.novedades, [])
+  }
+
+  func testRegistraADondeAvisarleUnaVez() async throws {
+    let t = try await conManada()
+    t.ema.destino = ("ios", "abc")
+    await t.ema.sincronizar()
+    XCTAssertEqual(servidor.telefonos, [t.ema.yo!.id: "abc"])
+    let antes = servidor.pedidos
+    await t.ema.sincronizar()
+    XCTAssertEqual(servidor.pedidos, antes + 1)
+  }
+
+  // MARK: Ficha
+
+  func testLaFichaSeMandaSeCorrigeYSeBorra() async {
+    let a = almacen()
+    let p = telefono(a)
+    p.crearHogar(
+      mascota: ["nombre": "Luna", "especie": "Perro"], miNombre: "Leo", compartirFicha: true)
+    await p.sincronizar()
+    XCTAssertEqual(servidor.fichas.values.map { $0["especie"] as! String }, ["perro"])
+    XCTAssertFalse("\(servidor.fichas)".contains("Luna"))
+    let antes = servidor.pedidos
+    await p.sincronizar()
+    XCTAssertEqual(servidor.pedidos, antes, "si no cambió no se vuelve a mandar")
+    p.guardar(Tipo.peso, ["fecha": "2026-12-28", "kg": 8.4])
+    await p.sincronizar()
+    XCTAssertEqual((servidor.fichas.values.first?["pesos"] as? [Any])?.count, 1)
+
+    // Apagada sin señal y con la app cerrada, se borra igual después.
+    servidor.sinSenal = true
+    p.compartirFicha(false)
+    await p.sincronizar()
+    servidor.sinSenal = false
+    await telefono(a).sincronizar()
+    XCTAssertTrue(servidor.fichas.isEmpty)
+  }
+
+  func testEntreDuenosHayUnaSolaFichaYCualquieraLaApaga() async throws {
+    let t = try await conManada()
+    XCTAssertTrue(servidor.fichas.isEmpty)
+    t.leo.compartirFicha(true)
+    for p in [t.leo, t.ema, t.cami] { await p.sincronizar() }
+    XCTAssertEqual(servidor.fichas.count, 1)
+    t.cami.compartirFicha(false)
+    XCTAssertNotNil(t.cami.hogar!.secretoFicha, "quien cuida no decide")
+    t.ema.compartirFicha(false)
+    await t.ema.sincronizar()
+    XCTAssertTrue(servidor.fichas.isEmpty)
+    // Otro cambio desde un teléfono que ya se puso al día no la revive.
+    await t.leo.sincronizar()
+    t.leo.guardar(Tipo.peso, ["fecha": "2026-12-28", "kg": 9])
+    await t.leo.sincronizar()
+    XCTAssertTrue(servidor.fichas.isEmpty)
+  }
+
+  func testQuitarLaMascotaBorraSuFichaSiNadieMasLaTiene() async throws {
+    let p = telefono()
+    p.crearHogar(mascota: ["nombre": "Mora"], miNombre: "Leo", compartirFicha: true)
+    await p.sincronizar()
+    p.olvidar(p.hogar!)
+    await p.sincronizar()
+    XCTAssertTrue(servidor.fichas.isEmpty)
+  }
+
+  func testNadaSaleDelTelefonoHastaInvitar() async {
+    let p = telefono()
+    p.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    await p.sincronizar()
+    XCTAssertEqual(servidor.pedidos, 0)
+  }
+
+  func testLaInvitacionDejaACadaUnoConSuIdentidad() async throws {
+    let t = try await conManada()
+    XCTAssertEqual(t.ema.yo?.nombre, "Ema")
+    XCTAssertTrue(t.ema.soyDueno)
+    XCTAssertEqual(t.cami.yo?.nombre, "Cami")
+    XCTAssertFalse(t.cami.puedo(Tipo.rutina))
+    XCTAssertEqual(t.cami.hogar?.rutinas.count, 1)
+  }
+
+  func testElServidorNoVeNingunDato() async throws {
+    _ = try await conManada()
+    for f in servidor.filas {
+      let crudo = String(decoding: Data(base64Encoded: f.contenido)!, as: UTF8.self)
+      for dato in ["Luna", "Ema", "Desayuno"] { XCTAssertFalse(crudo.contains(dato)) }
+    }
+    XCTAssertFalse(servidor.filas.isEmpty)
+  }
+
+  func testLoQueMarcaUnoLeLlegaATodos() async throws {
+    let t = try await conManada()
+    ahora = fecha(2026, 12, 28, 8, 5)
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    for p in [t.cami, t.leo, t.ema] { await p.sincronizar() }
+    for p in [t.leo, t.ema] {
+      XCTAssertEqual(p.hogar!.tareas(ahora, ahora: ahora)[0].estado, .hecho)
+      XCTAssertTrue(p.hogar!.detalle(p.hogar!.hechos[0]).contains("Cami"))
+    }
+  }
+
+  func testSinSenalSeGuardaYSeMandaDespues() async throws {
+    let t = try await conManada()
+    let disco = almacen()
+    let vale = telefono(disco)
+    try await sumar("Vale", .dueno, t.leo, vale)
+    servidor.sinSenal = true
+    vale.guardar(Tipo.peso, ["kg": 12, "fecha": "2026-12-28"])
+    await vale.sincronizar()
+    XCTAssertEqual(vale.conexion, .sinConexion)
+    XCTAssertEqual(vale.hogar!.pesos.count, 1)
+    // Ni cerrar la app lo pierde.
+    let despues = telefono(disco)
+    XCTAssertEqual(despues.hogar!.pendientes.count, 1)
+    servidor.sinSenal = false
+    await despues.sincronizar()
+    await t.leo.sincronizar()
+    XCTAssertEqual(despues.conexion, .alDia)
+    XCTAssertTrue(despues.hogar!.pendientes.isEmpty)
+    XCTAssertEqual(t.leo.hogar!.pesos.count, 1)
+  }
+
+  func testSiSeCortaLaRespuestaNadaSePierdeNiSeRepite() async throws {
+    let t = try await conManada()
+    t.leo.guardar(Tipo.peso, ["kg": 12, "fecha": "2026-12-28"])
+    servidor.cortarRespuesta = true
+    await t.leo.sincronizar()
+    XCTAssertEqual(t.leo.hogar!.pendientes.count, 1)
+    await t.leo.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.pesos.count, 1)
+    XCTAssertEqual(t.ema.hogar!.foto, t.leo.hogar!.foto)
+
+    // Lo mismo al entrar: el enlace no queda perdido.
+    let r = t.leo.guardar(Tipo.persona, ["nombre": "Vale", "rol": "dueno"])!
+    let i = try await t.leo.invitar(Persona(r: r))
+    let vale = telefono()
+    servidor.cortarRespuesta = true
+    await falla("No hay conexión") { try await vale.entrar(i) }
+    try await vale.entrar(i)
+    XCTAssertEqual(vale.yo?.nombre, "Vale")
+  }
+
+  func testLoQueCambiaMientrasSubeSigueSuCamino() async throws {
+    let t = try await conManada()
+    let id = t.leo.guardar(Tipo.peso, ["kg": 12, "fecha": "2026-12-28"])!.id
+    servidor.alSincronizar = { @MainActor in t.leo.guardar(Tipo.peso, ["kg": 13], id: id) }
+    await t.leo.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.pesos.map(\.kg), [13])
+    XCTAssertTrue(t.leo.hogar!.pendientes.isEmpty)
+  }
+
+  func testUnCuidadorNoInvitaNiCambiaLoQueNoEsSuyoNiRecibeFotos() async throws {
+    let t = try await conManada()
+    await falla("No se pudo") { _ = try await t.cami.invitar(t.cami.yo!) }
+    t.cami.guardar(Tipo.mascota, ["nombre": "Otra"], id: t.cami.hogar!.mascota!.id)
+    t.cami.guardar(Tipo.persona, ["rol": "dueno"], id: t.cami.yo!.id)
+    t.leo.guardar(Tipo.foto, ["jpg": "x"], id: "foto-0001")
+    for p in [t.cami, t.leo, t.ema, t.cami] { await p.sincronizar() }
+    for p in [t.leo, t.ema] {
+      XCTAssertEqual(p.hogar?.mascota?.nombre, "Luna")
+      XCTAssertEqual(p.hogar?.personas.first { $0.nombre == "Cami" }?.rol, .cuidador)
+    }
+    XCTAssertNotNil(t.ema.hogar!["foto-0001"])
+    XCTAssertNil(t.cami.hogar!["foto-0001"])
+  }
+
+  func testAlSacarAAlguienDejaDeRecibir() async throws {
+    let t = try await conManada()
+    servidor.sinSenal = true
+    t.leo.borrar(t.cami.yo!.id)
+    await t.leo.sincronizar()
+    servidor.sinSenal = false
+    await t.leo.sincronizar()
+    await t.cami.sincronizar()
+    XCTAssertEqual(t.cami.hogar?.enlace?.fuera, true)
+    XCTAssertEqual(t.leo.hogar?.personas.count, 2)
+    XCTAssertEqual(t.ema.hogar?.enlace?.fuera, false)
+    // Y puede volver con otra invitación.
+    try await sumar("Cami", .cuidador, t.leo, t.cami)
+    XCTAssertEqual(t.cami.yo?.nombre, "Cami")
+    XCTAssertEqual(t.cami.hogares.count, 1)
+  }
+
+  func testNadieUsaPorErrorLaInvitacionDeOtro() async throws {
+    let t = try await conManada()
+    let r = t.leo.guardar(Tipo.persona, ["nombre": "Vale", "rol": "dueno"])!
+    let i = try await t.leo.invitar(Persona(r: r))
+    await falla("es para otra persona") { try await t.leo.entrar(i) }
+    let vale = telefono()
+    try await vale.entrar(i)
+    await falla("ya se usó") { try await telefono().entrar(i) }
+  }
+
+  func testElPaseoSobreviveACerrarLaApp() {
+    let a = almacen()
+    let antes = telefono(a)
+    antes.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    antes.empezarPaseo()
+    ahora = ahora.minutos(34)
+
+    let servicios = ServiciosMudos()
+    let despues = telefono(a, servicios)
+    XCTAssertTrue(servicios.enPaseo)
+    XCTAssertEqual(despues.yo?.nombre, "Leo")
+    despues.terminarPaseo(pipi: true, popo: false, nota: nil)
+    let h = despues.hogar!.hechos[0]
+    XCTAssertEqual(despues.hogar!.detalle(h), "07:00 · Leo · 34 min · pipí")
+    XCTAssertFalse(servicios.enPaseo)
+    XCTAssertNil(telefono(a).paseo)
+  }
+
+  func testEditarConservaLoQueEstaVersionNoConoce() {
+    let p = telefono()
+    p.crearHogar(mascota: ["nombre": "Luna", "del-futuro": 7], miNombre: "Leo")
+    p.guardar(Tipo.mascota, ["nombre": "Luna", "chip": "1"], id: p.hogar!.mascota!.id)
+    XCTAssertEqual(p.hogar!.mascota!.r.datos["del-futuro"], 7)
+    p.guardar(Tipo.mascota, ["chip": nil], id: p.hogar!.mascota!.id)
+    XCTAssertNil(p.hogar!.mascota!.chip)
+  }
+
+  func testQuitarUnaMascotaLaBorraDelTelefono() {
+    let a = almacen()
+    let p = telefono(a)
+    p.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    p.crearHogar(mascota: ["nombre": "Mora"], miNombre: "Leo")
+    XCTAssertEqual(p.hogar?.mascota?.nombre, "Mora")
+    p.olvidar(p.hogar!)
+    XCTAssertEqual(p.hogar?.mascota?.nombre, "Luna")
+    XCTAssertEqual(telefono(a).hogares.count, 1)
+  }
+
+  func testAvisaSiNoPudoGuardar() {
+    // Una carpeta que no se puede crear: su "padre" es un archivo.
+    let a = almacen()
+    try? Data().write(to: a.carpeta)
+    let p = telefono(a)
+    p.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    XCTAssertNotNil(p.falla)
+  }
+}

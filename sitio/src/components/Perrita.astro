@@ -1,0 +1,25 @@
+---
+/** La perrita del logo. La cola va dibujada aparte para poder moverla, y también cierra los ojos. */
+import { Picture } from 'astro:assets';
+import perrita from '../img/perrita.png';
+---
+
+<div class="perrita">
+  <svg class="cola" viewBox="0 0 1000 841" aria-hidden="true">
+    <path
+      d="M240 372C205 380 190 400 165 403C120 409 78 406 44 424C18 438 2 452 0 463C2 476 20 480 42 479C68 482 90 494 118 494C140 494 150 489 158 487C185 520 215 525 250 520Z"></path>
+  </svg>
+  <Picture
+    src={perrita}
+    formats={['avif', 'webp']}
+    widths={[400, 640, 800, 1000]}
+    sizes="(max-width: 820px) 88vw, 600px"
+    alt="Ilustración de una perrita bernesa echada, con la lengua afuera"
+    loading="eager"
+    fetchpriority="high"
+  />
+  <svg class="ojos" viewBox="0 0 1000 841" aria-hidden="true">
+    <ellipse cx="644" cy="208" rx="24" ry="23"></ellipse>
+    <ellipse cx="779" cy="190" rx="21" ry="22"></ellipse>
+  </svg>
+</div>

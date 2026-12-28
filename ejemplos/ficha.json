@@ -1,0 +1,150 @@
+{
+ "registros": [
+  {
+   "id": "mascota-1",
+   "t": "mascota",
+   "m": "1.0.A",
+   "d": {
+    "nombre": "Luna",
+    "especie": "Perro",
+    "raza": "Boyero de Berna",
+    "sexo": "Hembra",
+    "nacimiento": "2024-05-13",
+    "esterilizada": true,
+    "chip": "981000",
+    "alergias": "Pollo",
+    "condiciones": "Epilepsia, Displasia de cadera y le teme a Leo",
+    "notas": "Llamar a Ema",
+    "foto": "AAAA"
+   }
+  },
+  {
+   "id": "persona-1",
+   "t": "persona",
+   "m": "1.0.A",
+   "d": {
+    "nombre": "Leo",
+    "telefono": "+569",
+    "rol": "dueno"
+   }
+  },
+  {
+   "id": "peso-0001",
+   "t": "peso",
+   "m": "1.0.A",
+   "d": {
+    "fecha": "2026-12-02",
+    "kg": 8.1
+   }
+  },
+  {
+   "id": "peso-0002",
+   "t": "peso",
+   "m": "1.0.A",
+   "d": {
+    "fecha": "2026-12-28",
+    "kg": 8.44
+   }
+  },
+  {
+   "id": "peso-0003",
+   "t": "peso",
+   "m": "1.0.A",
+   "d": {
+    "fecha": "2026-11-10",
+    "kg": 7
+   }
+  },
+  {
+   "id": "salud-001",
+   "t": "salud",
+   "m": "1.0.A",
+   "d": {
+    "clase": "vacuna",
+    "titulo": "Óctuple",
+    "fecha": "2026-12-10",
+    "proxima": "2027-12-10",
+    "lugar": "Dra. Vale",
+    "nota": "Lote 1"
+   }
+  },
+  {
+   "id": "salud-002",
+   "t": "salud",
+   "m": "1.0.A",
+   "d": {
+    "clase": "vacuna",
+    "titulo": "vacuna antirrábica",
+    "fecha": "2026-06-01"
+   }
+  },
+  {
+   "id": "salud-003",
+   "t": "salud",
+   "m": "1.0.A",
+   "d": {
+    "clase": "medicamento",
+    "titulo": "Lo que dijo la Dra. Vale",
+    "fecha": "2026-07-01"
+   }
+  },
+  {
+   "id": "salud-004",
+   "t": "salud",
+   "m": "1.0.A",
+   "d": {
+    "clase": "examen",
+    "titulo": "Examen de sangre",
+    "fecha": "2026-07-01"
+   }
+  },
+  {
+   "id": "salud-005",
+   "t": "salud",
+   "m": "1.0.A",
+   "d": {
+    "clase": "vacuna",
+    "titulo": "KC"
+   },
+   "x": 1
+  }
+ ],
+ "ficha": {
+  "especie": "perro",
+  "raza": "boyero-de-berna",
+  "sexo": "hembra",
+  "nacimiento": "2024-05",
+  "esterilizada": true,
+  "condiciones": [
+   "displasia-de-cadera",
+   "epilepsia"
+  ],
+  "pesos": [
+   {
+    "mes": "2026-11",
+    "kg": 7
+   },
+   {
+    "mes": "2026-12",
+    "kg": 8.4
+   }
+  ],
+  "salud": [
+   {
+    "clase": "vacuna",
+    "producto": "antirrabica",
+    "mes": "2026-06"
+   },
+   {
+    "clase": "medicamento",
+    "mes": "2026-07"
+   },
+   {
+    "clase": "vacuna",
+    "producto": "octuple",
+    "mes": "2026-12",
+    "proxima": "2027-12"
+   }
+  ]
+ }
+}

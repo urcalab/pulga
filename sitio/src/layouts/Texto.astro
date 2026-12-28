@@ -1,0 +1,14 @@
+---
+import Base from './Base.astro';
+interface Props { titulo: string; descripcion: string; vigente: string }
+const { titulo, descripcion, vigente } = Astro.props;
+---
+
+<Base titulo={`${titulo} · Pulga`} descripcion={descripcion}>
+  <header class="barra ancho"><a class="marca" href="/">Pulga</a></header>
+  <main id="contenido" class="texto">
+    <h1>{titulo}</h1>
+    <p class="g">{vigente}</p>
+    <slot />
+  </main>
+</Base>

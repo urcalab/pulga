@@ -1,0 +1,286 @@
+package cl.urcalab.pulga
+
+import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+
+class MainActivity : Activity() {
+    val pulga get() = app.pulga
+    val telefono get() = app.telefono
+    /** Lo que está abierto encima. */
+    val hojas = ArrayList<Hoja>()
+    /** Días hacia atrás. Se cuenta desde hoy para que a medianoche avance solo. */
+    var atras = 0
+
+    private var pestana = 0
+    private lateinit var raiz: LinearLayout
+    private lateinit var barra: LinearLayout
+    private val desplazables = List(4) { lazy { ScrollView(this) } }
+    private val reloj = Handler(Looper.getMainLooper())
+
+    override fun onCreate(estado: Bundle?) {
+        super.onCreate(estado)
+        raiz = columna {
+            setBackgroundColor(Color.WHITE)
+            respetarBarras()
+        }
+        barra = fila { setBackgroundColor(Color.WHITE) }
+        setContentView(raiz)
+        if (estado == null) recibir(intent)
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        recibir(i)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        telefono.alDibujar = ::pintar
+        cadaMinuto.run()
+        cadaRato.run()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        telefono.alDibujar = null
+        reloj.removeCallbacksAndMessages(null)
+    }
+
+    /** Para que algo pase a «atrasado» con la app abierta. */
+    private val cadaMinuto = object : Runnable {
+        override fun run() {
+            pintar()
+            reloj.postDelayed(this, MINUTO - System.currentTimeMillis() % MINUTO)
+        }
+    }
+
+    /** Con la app a la vista, lo que marcan los demás aparece solo. */
+    private val cadaRato = object : Runnable {
+        override fun run() {
+            telefono.sincronizar()
+            reloj.postDelayed(this, 30_000)
+        }
+    }
+
+    // Pantallas
+
+    fun ir(p: Int) {
+        pestana = p
+        pintar()
+    }
+
+    fun pintar() {
+        pulga.falla?.let {
+            pulga.falla = null
+            avisar("Algo salió mal", it)
+        }
+        hojas.toList().forEach { it.pintar?.invoke() }
+        val h = pulga.hogar
+        raiz.removeAllViews()
+        if (h == null) return raiz.pantallaCompleta { bienvenida(this@MainActivity) }
+        if (h.enlace?.fuera == true || h.mascota == null || pulga.yo == null) {
+            return raiz.pantallaCompleta { sinDatos(this@MainActivity, h) }
+        }
+        val caja = desplazables[pestana].value
+        val alto = caja.scrollY
+        caja.removeAllViews()
+        caja.addView(columna {
+            setPadding(dp(20), dp(8), dp(20), dp(32))
+            when (pestana) {
+                0 -> hoy(this@MainActivity, h)
+                1 -> rutina(this@MainActivity, h)
+                2 -> salud(this@MainActivity, h)
+                else -> manada(this@MainActivity, h)
+            }
+        })
+        raiz.poner(caja, alto = 0, peso = 1f)
+        raiz.linea()
+        raiz.poner(pestanas())
+        caja.post { caja.scrollTo(0, alto) }
+    }
+
+    private fun LinearLayout.pantallaCompleta(armar: LinearLayout.() -> Unit) {
+        poner(ScrollView(context).apply {
+            isFillViewport = true
+            addView(columna {
+                gravity = Gravity.CENTER_HORIZONTAL
+                margen(24)
+                armar()
+            }, FrameLayout.LayoutParams(LLENO, LLENO))
+        }, alto = 0, peso = 1f)
+    }
+
+    private fun pestanas(): View = barra.apply {
+        removeAllViews()
+        listOf(Icono.HOY to "Hoy", Icono.RELOJ to "Rutina", Icono.SALUD to "Salud", Icono.MANADA to "Manada")
+            .forEachIndexed { i, (icono, nombre) ->
+                val color = if (i == pestana) ACENTO else GRIS
+                poner(columna {
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(8), 0, dp(8))
+                    poner(icono(icono, 24f, color).apply { textSize = 0f; setTextSize(1, 24f) })
+                    poner(texto(nombre, 0f, color, NEGRITA).apply {
+                        setTextSize(1, 12f)
+                        gravity = Gravity.CENTER
+                    }, arriba = 2)
+                    tocable { ir(i) }
+                    contentDescription = nombre
+                    isSelected = i == pestana
+                }, 0, peso = 1f)
+            }
+    }
+
+    // Invitaciones
+
+    /** Único camino para una invitación, venga del QR, de un enlace o pegada. */
+    private fun recibir(i: Intent?) {
+        val invitacion = Invitacion.leer(i?.data?.toString()) ?: return
+        // Al recrear la pantalla no hay que volver a usarla.
+        i?.data = null
+        entrar(invitacion)
+    }
+
+    fun entrar(i: Invitacion) {
+        hojas.toList().forEach { it.dismiss() }
+        telefono.pedir({ pulga.entrar(i) }) { _, problema ->
+            if (problema != null) return@pedir avisar("No se pudo entrar", problema.message)
+            val m = pulga.hogar?.mascota?.nombre ?: "tu mascota"
+            val yo = pulga.yo
+            val vet = yo?.rol == Rol.VETERINARIA
+            ir(if (vet) 2 else 0)
+            avisar(
+                yo?.let { "Hola, ${it.nombre}" } ?: "Ya entraste",
+                if (vet) "Ya puedes ver y completar la ficha de $m."
+                else "Ya estás en la manada de $m. Pulga te avisará de sus horarios si le das permiso.",
+                "Empezar") { if (!vet) pedirAvisos() }
+        }
+    }
+
+    // Permisos
+
+    fun pedirAvisos() {
+        val permiso = Manifest.permission.POST_NOTIFICATIONS
+        val puedePreguntar = Build.VERSION.SDK_INT >= 33 && !telefono.avisosPermitidos() &&
+            (shouldShowRequestPermissionRationale(permiso) || !getPreferences(MODE_PRIVATE).getBoolean("pedido", false))
+        when {
+            puedePreguntar -> {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("pedido", true).apply()
+                requestPermissions(arrayOf(permiso), 0)
+            }
+            // Ya dijo que no: el sistema no vuelve a preguntar y hay que ir a Ajustes.
+            !telefono.avisosPermitidos() -> startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            !telefono.horaJusta() && Build.VERSION.SDK_INT >= 31 -> startActivity(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+        }
+    }
+
+    override fun onRequestPermissionsResult(codigo: Int, permisos: Array<String>, dados: IntArray) {
+        pintar()
+        if (telefono.avisosPermitidos() && !telefono.horaJusta()) avisar(
+            "Que suenen a la hora", "Android puede atrasar los avisos. En la pantalla que sigue, permite a Pulga usar alarmas.",
+            "Continuar") { pedirAvisos() }
+    }
+
+    fun abrir(i: Intent, siNo: String) {
+        try { startActivity(i) } catch (_: ActivityNotFoundException) { avisar("No se pudo abrir", siNo) }
+    }
+
+    // Fotos
+
+    private var alElegir: ((String?) -> Unit)? = null
+    private var maximo = 0
+
+    fun pedirFoto(camara: Boolean, maximo: Int, listo: (String?) -> Unit) {
+        alElegir = listo
+        this.maximo = maximo
+        val i = if (camara) {
+            FotoTemporal.archivo(this).delete()
+            Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, FotoTemporal.URI).apply {
+                clipData = ClipData.newRawUri(null, FotoTemporal.URI)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            startActivityForResult(i, if (camara) CAMARA else GALERIA)
+        } catch (_: ActivityNotFoundException) {
+            avisar("No se pudo abrir", "Este teléfono no tiene una app para eso.")
+        }
+    }
+
+    override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
+        val listo = alElegir ?: return
+        alElegir = null
+        if (resultado != RESULT_OK) return
+        val uri = if (codigo == CAMARA) FotoTemporal.URI else datos?.data ?: return
+        val tope = maximo
+        telefono.pedir({ runCatching { achicar(uri, tope) }.getOrNull() }) { jpg, _ ->
+            FotoTemporal.archivo(this).delete()
+            if (jpg != null) listo(jpg)
+            else avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
+        }
+    }
+
+    /** Se achican porque las fotos se sincronizan completas. */
+    private fun achicar(uri: Uri, maximo: Int): String {
+        val b = if (Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
+                val escala = minOf(1f, maximo.toFloat() / maxOf(info.size.width, info.size.height))
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                d.setTargetSize(
+                    maxOf(1, (info.size.width * escala).toInt()), maxOf(1, (info.size.height * escala).toInt()))
+            }
+        } else {
+            val medida = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, medida) }
+            val mayor = maxOf(medida.outWidth, medida.outHeight)
+            val o = BitmapFactory.Options().apply { inSampleSize = maxOf(1, mayor / maximo) }
+            val b = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, o) }!!
+            val giro = contentResolver.openInputStream(uri)!!.use {
+                when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    3 -> 180f
+                    6 -> 90f
+                    8 -> 270f
+                    else -> 0f
+                }
+            }
+            val escala = minOf(1f, maximo.toFloat() / maxOf(b.width, b.height))
+            Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply {
+                postScale(escala, escala)
+                postRotate(giro)
+            }, true)
+        }
+        val salida = ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, 72, salida)
+        return Base64.getEncoder().encodeToString(salida.toByteArray())
+    }
+
+    private companion object {
+        const val CAMARA = 1
+        const val GALERIA = 2
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "a": [
+    {"id": "hora", "t": "peso", "m": "2000.0.a", "d": {"kg": 1, "fecha": "2026-12-01"}},
+    {"id": "contador", "t": "peso", "m": "2000.1.a", "d": {"kg": 1, "fecha": "2026-12-02"}},
+    {"id": "equipo", "t": "peso", "m": "2000.0.a", "d": {"kg": 1, "fecha": "2026-12-03"}},
+    {"id": "borrado", "t": "peso", "m": "2000.0.a", "d": {"kg": 1, "fecha": "2026-12-04"}},
+    {"id": "solo-a", "t": "hecho", "m": "2000.0.a", "d": {"clase": "comida", "persona": "leo"}}
+  ],
+  "b": [
+    {"id": "hora", "t": "peso", "m": "2001.0.B", "d": {"kg": 2, "fecha": "2026-12-01"}},
+    {"id": "contador", "t": "peso", "m": "2000.0.z", "d": {"kg": 2, "fecha": "2026-12-02"}},
+    {"id": "equipo", "t": "peso", "m": "2000.0.B", "d": {"kg": 2, "fecha": "2026-12-03"}},
+    {"id": "borrado", "t": "peso", "m": "3000.0.B", "d": {}, "x": 1},
+    {"id": "solo-b", "t": "hecho", "m": "2000.0.B", "d": {"clase": "paseo", "persona": "ema"}}
+  ],
+  "ganan": {
+    "borrado": "3000.0.B",
+    "contador": "2000.1.a",
+    "equipo": "2000.0.a",
+    "hora": "2001.0.B",
+    "solo-a": "2000.0.a",
+    "solo-b": "2000.0.B"
+  }
+}

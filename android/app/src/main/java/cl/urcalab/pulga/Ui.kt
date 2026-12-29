@@ -24,6 +24,7 @@ import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -333,6 +334,84 @@ fun imagen(base64: String?): Bitmap? = base64?.let {
         val b = java.util.Base64.getDecoder().decode(it)
         android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
     }.getOrNull()
+}
+
+/** Cuadrada, o completa si no lleva [lado]. Si no está en el teléfono, la baja. */
+fun MainActivity.fotoDePaseo(id: String, lado: Int?, alCargar: (Bitmap?) -> Unit = {}): ImageView =
+    ImageView(this).apply {
+        scaleType = if (lado == null) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        if (lado != null) {
+            background = forma(SUAVE, 14)
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+        }
+        val vista = lado?.let { telefono.miniatura(id) }
+        if (vista != null) setImageBitmap(vista)
+        else telefono.foto(id, lado?.let(::dp)) { b ->
+            b?.let(::setImageBitmap)
+            alCargar(b)
+        }
+    }
+
+/** Las fotos de un paseo, con el botón para sumar otras al final. */
+fun LinearLayout.tiraFotos(
+    act: MainActivity, ids: List<String>, agregar: ((List<ByteArray>) -> Unit)?,
+    sePuedeQuitar: (String) -> Boolean, quitar: (String) -> Unit,
+) {
+    val lado = 104
+    poner(HorizontalScrollView(act).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(act.fila {
+            ids.forEachIndexed { i, id ->
+                poner(act.fotoDePaseo(id, lado).apply {
+                    contentDescription = "Foto ${i + 1} de ${ids.size}"
+                    setOnClickListener { verFotoDePaseo(act, id, sePuedeQuitar(id), quitar) }
+                }, lado, lado, antes = if (i == 0) 0 else 10)
+            }
+            val quedan = FotoPaseo.MAXIMAS - ids.size
+            if (agregar != null && quedan > 0) poner(act.columna {
+                gravity = Gravity.CENTER
+                background = act.forma(SUAVE, 14)
+                poner(act.icono(Icono.CAMARA, 26f, ACENTO))
+                poner(act.texto(if (ids.isEmpty()) "Agregar fotos" else "Agregar", 14f, ACENTO, NEGRITA).apply {
+                    gravity = Gravity.CENTER
+                }, arriba = 4)
+                setOnClickListener {
+                    AlertDialog.Builder(act).setItems(arrayOf("Sacar foto", "Elegir de la galería")) { _, i ->
+                        act.pedirFotos(camara = i == 0, FotoPaseo.LADO, quedan, agregar)
+                    }.show()
+                }
+            }, lado, lado, antes = if (ids.isEmpty()) 0 else 10)
+        })
+    }, arriba = 12)
+}
+
+private fun verFotoDePaseo(act: MainActivity, id: String, sePuedeQuitar: Boolean, quitar: (String) -> Unit) {
+    lateinit var hoja: Hoja
+    val borrar = if (!sePuedeQuitar) null else act.enlace("Borrar", ROJO) {
+        act.preguntar("¿Borrar la foto?", "No se puede recuperar.", "Borrar") {
+            quitar(id)
+            hoja.dismiss()
+        }
+    }
+    hoja = Hoja(act, "Foto", "Listo", borrar)
+    val espera = hoja.cuerpo.poner(act.texto("Cargando…", color = GRIS), arriba = 24)
+    act.telefono.foto(id, null) { b ->
+        if (b == null) {
+            espera.text = "Todavía no llega. Revisa la conexión, o espera a que suba desde el otro teléfono."
+        } else {
+            hoja.cuerpo.removeAllViews()
+            hoja.cuerpo.ampliable(act, b)
+        }
+    }
+    hoja.abrir()
+}
+
+/** Se agranda con dos dedos y se mueve con uno. Ocupa toda la hoja. */
+fun LinearLayout.ampliable(act: MainActivity, b: Bitmap) {
+    setPadding(0, 0, 0, 0)
+    val m = act.resources.displayMetrics
+    poner(FotoAmpliable(act, b), alto = (m.heightPixels / m.density * 0.8f).toInt())
 }
 
 fun qr(texto: String): Bitmap {

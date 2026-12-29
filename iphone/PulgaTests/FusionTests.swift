@@ -140,6 +140,18 @@ final class EjemplosTests: XCTestCase {
     try XCTUnwrap(lista as? [Any]).map { try XCTUnwrap(Registro(json: $0)) }
   }
 
+  func testUnaFotoCifradaPorFueraSeLeeIgual() throws {
+    let e = try json("cifrado.json")
+    let f = try XCTUnwrap(e["foto"] as? [String: String])
+    let c = try XCTUnwrap(Cifrado(clave: e["clave"] as! String, hogar: e["hogar"] as! String))
+    let (id, jpg) = (f["id"]!, Data(base64Encoded: f["jpg"]!)!)
+    XCTAssertEqual(c.abrirFoto(Data(base64Encoded: f["contenido"]!)!, id: id), jpg)
+    XCTAssertEqual(c.abrirFoto(try c.cerrarFoto(jpg, id: id), id: id), jpg)
+    // Ni con otro nombre ni cambiada.
+    XCTAssertNil(c.abrirFoto(try c.cerrarFoto(jpg, id: id), id: "otra-foto"))
+    XCTAssertNil(c.abrirFoto(Data([1, 2, 3]), id: id))
+  }
+
   func testEntiendeLoCifradoYElEnlace() throws {
     let e = try json("cifrado.json")
     func t(_ campo: String) -> String { e[campo] as! String }

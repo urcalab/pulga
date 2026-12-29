@@ -140,6 +140,18 @@ struct Hecho: Vista {
   var duracion: TimeInterval? { fin?.timeIntervalSince(inicio) }
 }
 
+/// Una foto de un paseo. El registro dice de cuál es; la imagen va aparte, en un
+/// archivo con el mismo id. Es un registro por foto para que dos personas puedan
+/// sumar al mismo paseo sin pisarse.
+struct FotoPaseo: Vista {
+  let r: Registro
+  var hecho: String? { r.texto("hecho") }
+  var persona: String? { r.texto("persona") }
+
+  static let maximas = 10
+  static let lado: CGFloat = 1600
+}
+
 struct Salud: Vista {
   let r: Registro
   var clase: ClaseSalud { ClaseSalud(r.texto("clase")) }

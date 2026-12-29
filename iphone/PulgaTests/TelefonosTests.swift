@@ -18,6 +18,27 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
   var telefonos: [String: String] = [:]
   /// Cifrados, como los ve el servidor.
   var avisos: [[String: String]] = []
+  /// Cifradas, como las guarda el servidor.
+  var fotos: [String: (autor: String, datos: Data)] = [:]
+  var sinEspacio = false
+  var alSubir: (() async -> Void)?
+
+  func subir(_ ruta: String, token: String, _ datos: Data) async throws -> Respuesta {
+    if sinSenal { throw URLError(.notConnectedToInternet) }
+    guard let yo = miembros[token] else { return Respuesta(estado: 401, json: [:]) }
+    if sinEspacio { return Respuesta(estado: 413, json: [:]) }
+    fotos[ruta.components(separatedBy: "/").last!] = (yo.persona, datos)
+    if let f = alSubir {
+      alSubir = nil
+      await f()
+    }
+    return Respuesta(estado: 200, json: [:])
+  }
+
+  func bajar(_ ruta: String, token: String) async throws -> Data? {
+    if sinSenal { throw URLError(.notConnectedToInternet) }
+    return miembros[token] == nil ? nil : fotos[ruta.components(separatedBy: "/").last!]?.datos
+  }
 
   func pedir(_ metodo: String, _ ruta: String, token: String, _ cuerpo: [String: Any]?) async throws
     -> Respuesta
@@ -65,6 +86,11 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     }
     if p[1] == "miembros" {
       miembros = miembros.filter { $0.value.persona != p[2] }
+      return ok()
+    }
+    if p[1] == "fotos" {
+      if let f = fotos[p[2]], f.autor != yo.persona, yo.rol != "dueno" { return no(403) }
+      fotos[p[2]] = nil
       return ok()
     }
     if p[1] == "telefono" {
@@ -131,6 +157,155 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
       try await accion()
       XCTFail("tenía que fallar", line: linea)
     } catch { XCTAssertTrue(error.localizedDescription.contains(texto), "\(error)", line: linea) }
+  }
+
+  // MARK: Fotos de paseos
+
+  private let jpg = Data([0xFF, 0xD8, 1, 2, 3])
+
+  private func pasear(_ p: Pulga, fotos: [Data]) -> Hecho {
+    p.empezarPaseo()
+    p.agregarFotos(fotos)
+    ahora = ahora.minutos(20)
+    p.terminarPaseo(pipi: false, popo: false, nota: nil)
+    return p.hogar!.hechos[0]
+  }
+
+  func testLasFotosDelPaseoLleganCifradasALosDemas() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    servidor.sinSenal = true
+    let paseo = pasear(t.cami, fotos: [jpg, Data([9])])
+    await t.cami.sincronizar()
+    // Sin señal se ven igual en su teléfono.
+    let ids = t.cami.hogar!.fotos(de: paseo.id).map(\.id)
+    XCTAssertEqual(ids.count, 2)
+    let suya = await t.cami.foto(ids[0])
+    XCTAssertNotNil(suya)
+    servidor.sinSenal = false
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Cami paseó a Luna | 20 min · 2 fotos"])
+    XCTAssertEqual(Set(servidor.fotos.keys), Set(ids))
+    XCTAssertFalse(servidor.fotos.values.contains { [jpg, Data([9])].contains($0.datos) })
+
+    await t.leo.sincronizar()
+    XCTAssertEqual(t.leo.hogar!.detalle(t.leo.hogar!.hechos[0]), "07:00 · Cami · 20 min · 2 fotos")
+    var bajadas: Set<Data> = []
+    for id in ids { if let f = await t.leo.foto(id) { bajadas.insert(f) } }
+    XCTAssertEqual(bajadas, [jpg, Data([9])])
+    // Ya vistas, no necesitan señal. La que no se abrió, sí.
+    servidor.sinSenal = true
+    let otra = await t.leo.foto(ids[0])
+    XCTAssertNotNil(otra)
+    let deEma = await t.ema.foto(ids[0])
+    XCTAssertNil(deEma)
+  }
+
+  func testDosPersonasSumanFotosAlMismoPaseoSinPisarse() async throws {
+    let t = try await conManada()
+    let paseo = pasear(t.leo, fotos: [])
+    await t.leo.sincronizar()
+    await t.ema.sincronizar()
+    servidor.sinSenal = true
+    t.leo.agregarFotos([jpg], a: paseo)
+    t.ema.agregarFotos([jpg], a: paseo)
+    servidor.sinSenal = false
+    await t.leo.sincronizar()
+    await t.ema.sincronizar()
+    await t.leo.sincronizar()
+    XCTAssertEqual(t.leo.hogar!.fotos(de: paseo.id).count, 2)
+    XCTAssertEqual(t.ema.hogar!.fotos(de: paseo.id).count, 2)
+    // No más de las que caben.
+    t.leo.agregarFotos(Array(repeating: jpg, count: 20), a: paseo)
+    XCTAssertEqual(t.leo.hogar!.fotos(de: paseo.id).count, FotoPaseo.maximas)
+  }
+
+  func testAlBorrarUnaFotoOElPaseoSeBorraEnTodasPartes() async throws {
+    let t = try await conManada()
+    let paseo = pasear(t.cami, fotos: [jpg, jpg])
+    await t.cami.sincronizar()
+    await t.ema.sincronizar()
+    let ids = t.ema.hogar!.fotos(de: paseo.id).map(\.id)
+    for id in ids { _ = await t.ema.foto(id) }
+    t.cami.borrar(ids[0])
+    await t.cami.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(Array(servidor.fotos.keys), [ids[1]])
+    let borrada = await t.ema.foto(ids[0])
+    XCTAssertNil(borrada)
+
+    // Ema sumó una al paseo de Cami: al desmarcarlo Cami no puede borrarla, y lo hace un dueño.
+    t.ema.agregarFotos([jpg], a: paseo)
+    await t.ema.sincronizar()
+    await t.cami.sincronizar()
+    XCTAssertEqual(t.cami.hogar!.fotos(de: paseo.id).count, 2)
+    t.cami.borrar(paseo.id)
+    await t.cami.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 1)
+    await t.leo.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 0)
+    await t.leo.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.fotos, [])
+  }
+
+  func testUnaFotoBorradaMientrasSubiaNoQuedaEnElServidor() async throws {
+    let t = try await conManada()
+    let paseo = pasear(t.leo, fotos: [jpg])
+    let id = t.leo.hogar!.fotos(de: paseo.id)[0].id
+    servidor.alSubir = { @MainActor in t.leo.borrar(id) }
+    await t.leo.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 0)
+    let nada = await t.leo.foto(id)
+    XCTAssertNil(nada)
+  }
+
+  func testLasFotosNoSalenDelTelefonoSinManadaYSubenAlInvitar() async throws {
+    let leo = telefono()
+    leo.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    _ = pasear(leo, fotos: [jpg])
+    await leo.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 0)
+    try await sumar("Ema", .dueno, leo, telefono())
+    XCTAssertEqual(servidor.fotos.count, 1)
+  }
+
+  func testElPaseoEnCursoGuardaSusFotosYDescartarloLasBorra() async throws {
+    let a = almacen()
+    let leo = telefono(a)
+    leo.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    leo.empezarPaseo()
+    leo.agregarFotos([jpg, jpg])
+    // Se cerró la app a medio paseo.
+    let otro = telefono(a)
+    let ids = otro.paseo!.fotos
+    XCTAssertEqual(ids.count, 2)
+    otro.quitarFotoDelPaseo(ids[0])
+    XCTAssertEqual(a.fotosGuardadas(otro.hogar!.id), [ids[1]])
+    otro.descartarPaseo()
+    XCTAssertEqual(a.fotosGuardadas(otro.hogar!.id), [])
+  }
+
+  func testSinEspacioLasFotosEsperanYLoDemasSigue() async throws {
+    let t = try await conManada()
+    servidor.sinEspacio = true
+    let paseo = pasear(t.leo, fotos: [jpg])
+    await t.leo.sincronizar()
+    XCTAssertTrue(t.leo.fotosLlenas)
+    XCTAssertEqual(t.leo.conexion, .alDia)
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.hechos.first?.id, paseo.id)
+    servidor.sinEspacio = false
+    await t.leo.sincronizar()
+    XCTAssertFalse(t.leo.fotosLlenas)
+    XCTAssertEqual(servidor.fotos.count, 1)
+  }
+
+  func testUnaFotoConUnNombreRaroNoSeUsa() {
+    var h = Hogar()
+    h.poner(Tipo.hecho, "paseo-0001", ["clase": "paseo"])
+    h.poner(Tipo.fotoPaseo, "../../ajustes.json", ["hecho": "paseo-0001"])
+    XCTAssertEqual(h.fotos, [])
   }
 
   // MARK: Novedades

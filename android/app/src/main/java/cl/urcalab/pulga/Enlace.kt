@@ -26,18 +26,23 @@ class Enlace(
     var fuera: Boolean = false,
     /** A dónde el servidor sabe que tiene que mandarle notificaciones. */
     var push: String? = null,
+    /** Fotos borradas que falta borrar del servidor. */
+    var fotosPorBorrar: List<String> = emptyList(),
 ) {
     fun json(): JSONObject = datos(
-        "token" to token, "clave" to clave, "creada" to creada, "hasta" to hasta,
+        "version" to 2, "token" to token, "clave" to clave, "creada" to creada, "hasta" to hasta,
         "porSacar" to JSONArray(porSacar), "fuera" to fuera,
-        "push" to push)
+        "push" to push, "fotosPorBorrar" to JSONArray(fotosPorBorrar))
 
     companion object {
         fun leer(j: JSONObject?) = j?.let {
             Enlace(
                 it.getString("token"), it.getString("clave"), it.optBoolean("creada"),
-                it.optLong("hasta"), it.optJSONArray("porSacar").textos(), it.optBoolean("fuera"),
-                it.opt("push") as? String)
+                // La versión anterior no entendía las fotos de paseos y dejó pasar las que subió un
+                // cuidador: se vuelve a recibir todo una vez.
+                if (it.optInt("version") == 2) it.optLong("hasta") else 0,
+                it.optJSONArray("porSacar").textos(), it.optBoolean("fuera"),
+                it.opt("push") as? String, it.optJSONArray("fotosPorBorrar").textos())
         }
     }
 }
@@ -56,23 +61,31 @@ object Secreto {
 class Cifrado(clave: String, private val hogar: String) {
     private val clave = SecretKeySpec(Base64.getUrlDecoder().decode(clave), "AES")
 
-    private fun cifra(modo: Int, iv: ByteArray, id: String) =
+    private fun cifra(modo: Int, iv: ByteArray, nombre: String) =
         Cipher.getInstance("AES/GCM/NoPadding").also {
             it.init(modo, clave, GCMParameterSpec(128, iv))
-            it.updateAAD("$hogar/$id".toByteArray())
+            it.updateAAD("$hogar/$nombre".toByteArray())
         }
 
-    fun cerrar(r: Registro): String {
+    private fun cerrar(datos: ByteArray, nombre: String): ByteArray {
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val cerrado = cifra(Cipher.ENCRYPT_MODE, iv, r.id).doFinal(r.json().toString().toByteArray())
-        return Base64.getEncoder().encodeToString(iv + cerrado)
+        return iv + cifra(Cipher.ENCRYPT_MODE, iv, nombre).doFinal(datos)
     }
+
+    private fun abrir(b: ByteArray, nombre: String): ByteArray =
+        cifra(Cipher.DECRYPT_MODE, b.copyOf(12), nombre).doFinal(b, 12, b.size - 12)
+
+    /** Una foto va como bytes, sin base64. Su nombre no puede ser el de un registro. */
+    fun cerrarFoto(jpg: ByteArray, id: String) = cerrar(jpg, "$id.jpg")
+    fun abrirFoto(contenido: ByteArray, id: String): ByteArray? =
+        try { abrir(contenido, "$id.jpg") } catch (_: Exception) { null }
+
+    fun cerrar(r: Registro): String =
+        Base64.getEncoder().encodeToString(cerrar(r.json().toString().toByteArray(), r.id))
 
     /** Nulo si no se puede leer o viene cambiado. */
     fun abrir(contenido: String, id: String): Registro? = try {
-        val b = Base64.getDecoder().decode(contenido)
-        val abierto = cifra(Cipher.DECRYPT_MODE, b.copyOf(12), id).doFinal(b, 12, b.size - 12)
-        Registro.leer(JSONObject(String(abierto)))?.takeIf { it.id == id }
+        Registro.leer(JSONObject(String(abrir(Base64.getDecoder().decode(contenido), id))))?.takeIf { it.id == id }
     } catch (_: Exception) {
         null
     }

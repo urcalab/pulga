@@ -1,6 +1,7 @@
 package cl.urcalab.pulga
 
 import java.time.LocalDate
+import org.json.JSONArray
 import org.json.JSONObject
 
 enum class Rol(val clave: String, val nombre: String, val explicacion: String) {
@@ -115,6 +116,21 @@ class Hecho(r: Registro) : Vista(r) {
     val duracion get() = r.largo("fin")?.minus(inicio)
 }
 
+/**
+ * Una foto de un paseo. El registro dice de cuál es; la imagen va aparte, en un archivo con el mismo
+ * id. Es un registro por foto para que dos personas puedan sumar al mismo paseo sin pisarse.
+ */
+class FotoPaseo(r: Registro) : Vista(r) {
+    val hecho get() = r.texto("hecho")
+    val persona get() = r.texto("persona")
+
+    companion object {
+        const val MAXIMAS = 10
+        const val LADO = 1600
+        val NOMBRE = Regex("[A-Za-z0-9-]{8,80}")
+    }
+}
+
 class Salud(r: Registro) : Vista(r) {
     val clase get() = ClaseSalud.leer(r.texto("clase"))
     val titulo get() = r.texto("titulo") ?: clase.nombre
@@ -156,12 +172,19 @@ class Peso(r: Registro) : Vista(r) {
     val kg get() = r.numero("kg") ?: 0.0
 }
 
-data class PaseoEnCurso(val hogar: String, val inicio: Long, val rutina: String?) {
-    fun json(): JSONObject = datos("hogar" to hogar, "inicio" to inicio, "rutina" to rutina)
+data class PaseoEnCurso(
+    val hogar: String, val inicio: Long, val rutina: String?,
+    /** Las que se han sacado en el camino. */
+    val fotos: List<String> = emptyList(),
+) {
+    fun json(): JSONObject =
+        datos("hogar" to hogar, "inicio" to inicio, "rutina" to rutina, "fotos" to JSONArray(fotos))
 
     companion object {
         fun leer(j: JSONObject?) = j?.let {
-            PaseoEnCurso(it.optString("hogar"), it.optLong("inicio"), it.opt("rutina") as? String)
+            PaseoEnCurso(
+                it.optString("hogar"), it.optLong("inicio"), it.opt("rutina") as? String,
+                it.optJSONArray("fotos").textos())
         }
     }
 }

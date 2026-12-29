@@ -62,7 +62,13 @@ extension Hogar {
   func detalle(_ h: Hecho) -> String {
     [
       h.inicio.hora, persona(h.persona)?.nombre ?? "Alguien", h.duracion.map(duracionTexto),
-      h.pipi ? "pipí" : nil, h.popo ? "popó" : nil, h.nota,
+      h.pipi ? "pipí" : nil, h.popo ? "popó" : nil, cuantasFotos(h), h.nota,
     ].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  func cuantasFotos(_ h: Hecho) -> String? {
+    guard h.clase == .paseo else { return nil }
+    let n = fotos(de: h.id).count
+    return n == 0 ? nil : n == 1 ? "1 foto" : "\(n) fotos"
   }
 }

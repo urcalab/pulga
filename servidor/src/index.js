@@ -25,6 +25,10 @@ const MAX_CAMBIOS = 100
 const PAGINA = 200
 const MAX_AVISOS = 20
 const PAGINA_BYTES = 3_000_000
+const MAX_FOTO = 3_000_000
+// Unas mil fotos por manada.
+const MAX_FOTOS = 500_000_000
+const MINUTO = 60_000
 
 class Falla extends Error {
   constructor(estado, codigo) {
@@ -86,6 +90,17 @@ const TELEFONOS = `
     plataforma TEXT NOT NULL,
     destino TEXT NOT NULL           -- a dónde le mandan notificaciones Apple o Google
   )`
+
+// Las fotos de los paseos van a R2, cifradas como todo lo demás. Aquí queda de quién es cada una
+// y cuáles falta borrar allá.
+const FOTOS = `
+  CREATE TABLE IF NOT EXISTS fotos (
+    id TEXT PRIMARY KEY,
+    autor TEXT NOT NULL,
+    bytes INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS fotos_por_borrar (llave TEXT PRIMARY KEY)`
+
 const esDestino = (plataforma, v) =>
   typeof v === 'string' &&
   (plataforma === 'android' ? /^[\w:-]{20,1000}$/ : /^[0-9a-f]{64,200}$/).test(v) &&
@@ -109,7 +124,8 @@ export class Manada {
 
   async fetch(pedido) {
     return atrapar(async () => {
-      const accion = new URL(pedido.url).pathname.split('/')[4] ?? ''
+      const [, , , manada, accion = '', cual] = new URL(pedido.url).pathname.split('/')
+      if (accion === 'fotos') return this.foto(pedido, manada, cual)
       const que = `${pedido.method} ${accion}`
       const cuerpo = pedido.method === 'POST' ? await leer(pedido) : {}
       const token = pedido.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
@@ -132,17 +148,81 @@ export class Manada {
         if (que === 'POST invitaciones') return this.invitar(yo, cuerpo, h)
         if (que === 'POST sync') {
           const r = this.sincronizar(yo, cuerpo)
-          envios.push(...this.porAvisar(yo, cuerpo, pedido.url.split('/')[5]))
+          envios.push(...this.porAvisar(yo, cuerpo, manada))
           return r
         }
         if (que === 'POST telefono') return this.telefono(yo, cuerpo)
-        if (que === 'DELETE miembros') return this.sacar(yo, pedido.url.split('/').at(-1))
+        if (que === 'DELETE miembros') return this.sacar(yo, cual, manada)
         throw new Falla(404, 'no-existe')
       })
+      if (que === 'DELETE miembros') this.borrarPronto()
       // La respuesta no espera a Apple ni a Google.
       if (envios.length) this.ctx.waitUntil(this.avisar(envios))
       return respuesta
     })
+  }
+
+  /** Una foto de un paseo: subirla, bajarla o borrarla. */
+  async foto(pedido, manada, id) {
+    exigir(esId(id), 400, 'invalido')
+    const token = pedido.headers.get('authorization')?.replace(/^Bearer /, '')
+    exigir(esSecreto(token), 401, 'fuera')
+    const sube = pedido.method === 'PUT'
+    exigir(!sube || Number(pedido.headers.get('content-length') ?? 0) <= MAX_FOTO, 413, 'muy-grande')
+    const [h, bytes] = [await huella(token), sube ? await pedido.arrayBuffer() : null]
+    exigir(this.existe(), 401, 'fuera')
+    const [yo] = this.sql('SELECT persona, rol FROM miembros WHERE token = ?', h)
+    exigir(yo, 401, 'fuera')
+    this.sql(FOTOS)
+    const [previa] = this.sql('SELECT autor, bytes FROM fotos WHERE id = ?', id)
+    const llave = `${manada}/${id}`
+
+    if (sube) {
+      exigir(bytes.byteLength > 0, 400, 'invalido')
+      exigir(bytes.byteLength <= MAX_FOTO, 413, 'muy-grande')
+      exigir(!previa || previa.autor === yo.persona, 403, 'ajena')
+      const [{ usado }] = this.sql('SELECT COALESCE(SUM(bytes), 0) AS usado FROM fotos WHERE id <> ?', id)
+      exigir(usado + bytes.byteLength <= MAX_FOTOS, 413, 'lleno')
+      // Se anota antes de guardarla: así nunca hay en R2 una foto que nadie sepa borrar.
+      this.sql('INSERT OR REPLACE INTO fotos VALUES (?, ?, ?)', id, yo.persona, bytes.byteLength)
+      await this.env.FOTOS.put(llave, bytes)
+      return responder({})
+    }
+    if (pedido.method === 'GET') {
+      const foto = previa && (await this.env.FOTOS.get(llave))
+      exigir(foto, 404, 'no-existe')
+      return new Response(foto.body, {
+        headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' },
+      })
+    }
+    exigir(pedido.method === 'DELETE', 404, 'no-existe')
+    exigir(!previa || previa.autor === yo.persona || yo.rol === 'dueno', 403, 'ajena')
+    if (previa) {
+      this.ctx.storage.transactionSync(() => {
+        this.sql('INSERT OR IGNORE INTO fotos_por_borrar VALUES (?)', llave)
+        this.sql('DELETE FROM fotos WHERE id = ?', id)
+      })
+      this.borrarPronto()
+    }
+    return responder({})
+  }
+
+  /** En un minuto, para que alcance a terminar una subida que venía en camino. */
+  borrarPronto() {
+    this.sql(FOTOS)
+    if (this.sql('SELECT 1 FROM fotos_por_borrar LIMIT 1').length) {
+      this.ctx.storage.setAlarm(Date.now() + MINUTO)
+    }
+  }
+
+  /** Si R2 no contesta, Cloudflare vuelve a llamar hasta que resulte. */
+  async alarm() {
+    // R2 borra hasta mil por pedido.
+    const llaves = this.sql('SELECT llave FROM fotos_por_borrar LIMIT 1000').map((f) => f.llave)
+    if (!llaves.length) return
+    await this.env.FOTOS.delete(llaves)
+    for (const llave of llaves) this.sql('DELETE FROM fotos_por_borrar WHERE llave = ?', llave)
+    this.borrarPronto()
   }
 
   /** Dónde recibe notificaciones esta persona. Sin destino, deja de recibirlas. */
@@ -255,7 +335,7 @@ export class Manada {
   }
 
   /** Un dueño saca a cualquiera; los demás solo pueden irse. */
-  sacar(yo, persona) {
+  sacar(yo, persona, manada) {
     exigir(yo.rol === 'dueno' || persona === yo.persona, 403, 'solo-duenos')
     this.sql('DELETE FROM miembros WHERE persona = ?', persona)
     this.sql('DELETE FROM invitaciones WHERE persona = ?', persona)
@@ -264,6 +344,9 @@ export class Manada {
     if (!this.sql('SELECT 1 FROM miembros LIMIT 1').length) {
       this.sql('DELETE FROM registros')
       this.sql('DELETE FROM invitaciones')
+      this.sql(FOTOS)
+      this.sql("INSERT OR IGNORE INTO fotos_por_borrar SELECT ? || '/' || id FROM fotos", manada)
+      this.sql('DELETE FROM fotos')
     }
     return responder({})
   }
@@ -295,9 +378,9 @@ async function base(bases, nombre, pedido) {
 }
 
 /** Para lo que está abierto a cualquiera. La IP solo se cuenta, no se guarda. */
-async function limitar(pedido, env) {
+async function limitar(pedido, env, que = '') {
   const ip = pedido.headers.get('cf-connecting-ip') ?? ''
-  const { success } = (await env.LIMITE?.limit({ key: ip })) ?? { success: true }
+  const { success } = (await env.LIMITE?.limit({ key: que + ip })) ?? { success: true }
   exigir(success, 429, 'muy-seguido')
 }
 
@@ -341,12 +424,13 @@ async function atender(pedido, env) {
     }])
   }
   if (ruta === '/v1/fichas') return guardarFicha(pedido, env)
-  // /v1/manadas/<id>[/entrar | /invitaciones | /sync | /telefono | /miembros/<persona>]
+  // /v1/manadas/<id>[/entrar | /invitaciones | /sync | /telefono | /miembros/<persona> | /fotos/<foto>]
   const manada = ruta.match(/^\/v1\/manadas\/([A-Za-z0-9-]{8,80})(\/entrar)?/)
   exigir(manada, 404, 'no-existe')
   if (pedido.method === 'POST' && (manada[2] || ruta.endsWith(manada[1]))) {
     await limitar(pedido, env)
   }
+  if (pedido.method === 'PUT') await limitar(pedido, env, 'fotos:')
   return base(env.MANADAS, manada[1], pedido)
 }
 

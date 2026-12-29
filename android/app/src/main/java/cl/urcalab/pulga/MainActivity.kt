@@ -23,7 +23,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 
 class MainActivity : Activity() {
     val pulga get() = app.pulga
@@ -210,12 +209,14 @@ class MainActivity : Activity() {
 
     // Fotos
 
-    private var alElegir: ((String?) -> Unit)? = null
+    private var alElegir: ((List<ByteArray>) -> Unit)? = null
     private var maximo = 0
+    private var cuantas = 1
 
-    fun pedirFoto(camara: Boolean, maximo: Int, listo: (String?) -> Unit) {
+    fun pedirFotos(camara: Boolean, maximo: Int, cuantas: Int = 1, listo: (List<ByteArray>) -> Unit) {
         alElegir = listo
         this.maximo = maximo
+        this.cuantas = cuantas
         val i = if (camara) {
             FotoTemporal.archivo(this).delete()
             Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, FotoTemporal.URI).apply {
@@ -224,6 +225,7 @@ class MainActivity : Activity() {
             }
         } else {
             Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, cuantas > 1)
         }
         try {
             startActivityForResult(i, if (camara) CAMARA else GALERIA)
@@ -233,20 +235,32 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
-        val listo = alElegir ?: return
+        // La cámara ocupa mucha memoria y el teléfono puede haber cerrado Pulga mientras tanto: la
+        // foto de un paseo en curso igual se guarda.
+        val listo = alElegir ?: pulga.paseo?.takeIf { codigo == CAMARA }?.let {
+            maximo = FotoPaseo.LADO
+            { jpgs -> pulga.agregarFotos(jpgs) }
+        } ?: return
         alElegir = null
         if (resultado != RESULT_OK) return
-        val uri = if (codigo == CAMARA) FotoTemporal.URI else datos?.data ?: return
+        val uris = when {
+            codigo == CAMARA -> listOf(FotoTemporal.URI)
+            datos?.clipData != null -> datos.clipData!!.run { (0 until itemCount).map { getItemAt(it).uri } }
+            else -> listOfNotNull(datos?.data)
+        }.take(cuantas)
         val tope = maximo
-        telefono.pedir({ runCatching { achicar(uri, tope) }.getOrNull() }) { jpg, _ ->
+        telefono.pedir({ uris.mapNotNull { runCatching { achicar(it, tope) }.getOrNull() } }) { jpgs, _ ->
             FotoTemporal.archivo(this).delete()
-            if (jpg != null) listo(jpg)
-            else avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
+            if (!jpgs.isNullOrEmpty()) listo(jpgs)
+            if ((jpgs?.size ?: 0) < uris.size) avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
         }
     }
 
-    /** Se achican porque las fotos se sincronizan completas. */
-    private fun achicar(uri: Uri, maximo: Int): String {
+    /**
+     * Se achican porque las fotos se sincronizan completas. Al dibujarlas de nuevo pierden lo que trae
+     * el original, como el lugar donde se sacaron.
+     */
+    private fun achicar(uri: Uri, maximo: Int): ByteArray {
         val b = if (Build.VERSION.SDK_INT >= 28) {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
                 val escala = minOf(1f, maximo.toFloat() / maxOf(info.size.width, info.size.height))
@@ -276,7 +290,7 @@ class MainActivity : Activity() {
         }
         val salida = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.JPEG, 72, salida)
-        return Base64.getEncoder().encodeToString(salida.toByteArray())
+        return salida.toByteArray()
     }
 
     private companion object {

@@ -18,7 +18,8 @@ import Texto from '../layouts/Texto.astro';
 
 <h2>Lo que compartes con tu manada</h2>
 <p>Desde que invitas a alguien, tus datos pasan por nuestro servidor para llegar a los demás teléfonos. Salen cifrados con una clave que va dentro de la invitación y que el servidor nunca recibe, así que no podemos leerlos.</p>
-<p>Lo que el servidor sí ve es lo necesario para entregarlos: un número al azar por manada y por persona, su rol (dueño, cuidador o veterinaria), el tamaño de lo que se manda y la dirección que Apple o Google le dan a tu teléfono para recibir notificaciones.</p>
+<p>Las fotos de los paseos van igual de cifradas. Antes de guardarlas, Pulga las achica y les quita la ubicación y los datos de la cámara.</p>
+<p>Lo que el servidor sí ve es lo necesario para entregarlos: un número al azar por manada, por persona y por foto, su rol (dueño, cuidador o veterinaria), el tamaño de lo que se manda y la dirección que Apple o Google le dan a tu teléfono para recibir notificaciones.</p>
 
 <h2 id="ficha">La ficha sin nombres de tu mascota</h2>
 <p>Cuando agregas una mascota, Pulga nos manda una ficha aparte que sí podemos leer. <strong>Viene encendida</strong>, se avisa al agregar a la mascota y la puedes apagar ahí mismo o después.</p>
@@ -40,7 +41,7 @@ import Texto from '../layouts/Texto.astro';
 
 <h2>Quiénes nos ayudan</h2>
 <ul>
-<li><strong>Cloudflare</strong> aloja el servidor y esta página. Como cualquier servicio de internet, recibe tu dirección IP al conectarte. Pulga la usa solo para frenar abusos y no la guarda.</li>
+<li><strong>Cloudflare</strong> aloja el servidor, las fotos cifradas de los paseos y esta página. Como cualquier servicio de internet, recibe tu dirección IP al conectarte. Pulga la usa solo para frenar abusos y no la guarda.</li>
 <li><strong>Apple</strong> y <strong>Google</strong> entregan las notificaciones y distribuyen la app.</li>
 </ul>
 <p>Sus servidores pueden estar fuera de Chile.</p>
@@ -49,6 +50,7 @@ import Texto from '../layouts/Texto.astro';
 <p>Se borran desde Pulga, sin pedirlo por correo:</p>
 <ul>
 <li><strong>Todo lo de una mascota:</strong> entra a Manada y, en «Mascotas en este teléfono», quítala. Se borra de tu teléfono y, si no queda nadie más en la manada, también del servidor. Hazlo con conexión, para que el servidor se entere.</li>
+<li><strong>Una foto de un paseo:</strong> ábrela y bórrala. Puede hacerlo quien la sacó o un dueño. Al desmarcar el paseo se borran las suyas.</li>
 <li><strong>Solo la ficha sin nombres:</strong> entra a Manada y apaga «Compartir su ficha sin nombres».</li>
 </ul>
 <p>Si no puedes hacerlo desde la app, escribe a <a href="mailto:ivan@urcalab.com">ivan@urcalab.com</a>.</p>
@@ -56,6 +58,7 @@ import Texto from '../layouts/Texto.astro';
 <h2>Cuánto tiempo se guardan</h2>
 <ul>
 <li>Los datos de tu manada, hasta que se vaya la última persona. Ahí se borran.</li>
+<li>Las fotos de los paseos, hasta que alguien las borre o se vaya la última persona. Salen del servidor a los pocos minutos.</li>
 <li>La ficha, hasta que la apagues o quites a la mascota sin que quede otro dueño. Si pasa dos años sin cambios, se borra sola.</li>
 <li>Cloudflare guarda copias de respaldo hasta por 30 días.</li>
 </ul>

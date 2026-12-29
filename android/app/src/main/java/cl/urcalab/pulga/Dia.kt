@@ -41,7 +41,17 @@ fun LinearLayout.hoy(act: MainActivity, h: Hogar) {
                         start()
                     })
                 }, 0, peso = 1f)
-                poner(act.boton("Terminar") { terminarPaseo(act) })
+                val n = paseo.fotos.size
+                if (n < FotoPaseo.MAXIMAS) poner(act.secundario(
+                    act.conIcono(Icono.CAMARA, if (n == 0) "" else "$n").trim()) {
+                    act.pedirFotos(camara = true, FotoPaseo.LADO) { p.agregarFotos(it) }
+                }.apply {
+                    contentDescription = if (n == 0) "Sacar foto" else "Sacar otra foto, van $n"
+                    background = act.forma(0xFFFFFFFF.toInt(), 26)
+                    minWidth = act.dp(52)
+                    margen(14, 8)
+                })
+                poner(act.boton("Terminar") { terminarPaseo(act) }, antes = 8)
             })
         }
     } else {
@@ -157,6 +167,7 @@ private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
 
 private fun verHecho(act: MainActivity, e: Hecho) {
     val p = act.pulga
+    if (e.clase == Clase.PASEO) return verPaseo(act, e)
     val puede = p.puedeDeshacer(e)
     val b = android.app.AlertDialog.Builder(act).setTitle(e.titulo).setMessage(
         (p.hogar?.detalle(e) ?: "") +
@@ -164,6 +175,34 @@ private fun verHecho(act: MainActivity, e: Hecho) {
         .setPositiveButton("Listo", null)
     if (puede) b.setNegativeButton("Desmarcar") { _, _ -> p.borrar(e.id) }
     b.show()
+}
+
+private fun verPaseo(act: MainActivity, e: Hecho) {
+    val p = act.pulga
+    Hoja(act, e.titulo, "Listo").apply {
+        pintar = {
+            cuerpo.removeAllViews()
+            val h = p.hogar
+            // Lo desmarcó otra persona mientras se miraba.
+            if (h?.get(e.id) == null) dismiss()
+            else {
+                val fotos = h.fotosDe(e.id)
+                // Quien ve el paseo puede sumar las suyas, aunque lo haya anotado otra persona.
+                val agrega = p.yo?.rol != Rol.VETERINARIA
+                cuerpo.poner(act.texto(h.detalle(e)), arriba = 12)
+                if (agrega || fotos.isNotEmpty()) cuerpo.tiraFotos(
+                    act, fotos.map { it.id }, if (agrega) { jpgs -> p.agregarFotos(jpgs, e) } else null,
+                    { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar)
+                if (p.puedeDeshacer(e)) cuerpo.poner(act.secundario("Desmarcar") {
+                    dismiss()
+                    p.borrar(e.id)
+                }, arriba = 24)
+                else cuerpo.poner(act.texto(
+                    "Solo un dueño puede desmarcar lo que anotó otra persona.", color = GRIS), arriba = 24)
+            }
+        }
+        abrir()
+    }
 }
 
 private fun anotarExtra(act: MainActivity) {
@@ -196,8 +235,16 @@ private fun terminarPaseo(act: MainActivity) {
         interruptor("Hizo pipí", false) { pipi = it }
         interruptor("Hizo popó", false) { popo = it }
         campo("Nota", "", varias = true) { nota = it }
-        borrado("Descartar, no salimos", "¿Descartar el paseo?", "No quedará anotado.") {
-            act.pulga.descartarPaseo()
+        grupo("Fotos")
+        val fotos = cuerpo.poner(act.columna {})
+        val p = act.pulga
+        // Solo la tira se redibuja: lo escrito arriba queda igual.
+        pintar = {
+            fotos.removeAllViews()
+            fotos.tiraFotos(act, p.paseo?.fotos.orEmpty(), { p.agregarFotos(it) }, { true }, p::quitarFotoDelPaseo)
+        }
+        borrado("Descartar, no salimos", "¿Descartar el paseo?", "No quedará anotado. Si sacaste fotos, se borran.") {
+            p.descartarPaseo()
         }
         mostrar()
     }

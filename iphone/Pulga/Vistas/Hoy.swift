@@ -20,6 +20,7 @@ struct PantallaHoy: View {
   @State private var atras = 0
   @State private var hoja: Hoja?
   @State private var marcadas = 0
+  @State private var camara = false
 
   var body: some View {
     NavigationStack {
@@ -31,6 +32,9 @@ struct PantallaHoy: View {
       .navigationBarTitleDisplayMode(.inline)
     }
     .sensoryFeedback(.success, trigger: marcadas)
+    .fullScreenCover(isPresented: $camara) {
+      Camara { pulga.agregarFotos([achicar($0, maximo: FotoPaseo.lado)]) }.ignoresSafeArea()
+    }
     .sheet(item: $hoja) {
       switch $0 {
       case .anotar: AnotarExtra()
@@ -156,9 +160,9 @@ struct PantallaHoy: View {
     // redibuja sin parar y gasta la batería durante todo el paseo.
     Panel {
       if letra.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: 10) { reloj(paseo); terminar }
+        VStack(alignment: .leading, spacing: 10) { reloj(paseo); terminar; sacarFoto(paseo) }
       } else {
-        HStack { reloj(paseo); Spacer(); terminar }
+        HStack { reloj(paseo); Spacer(); sacarFoto(paseo); terminar }
       }
     }
   }
@@ -167,6 +171,20 @@ struct PantallaHoy: View {
     VStack(alignment: .leading, spacing: 0) {
       Text("De paseo").foregroundStyle(Color.gris)
       Text(paseo.inicio, style: .timer).font(.largeTitle.weight(.black)).monospacedDigit()
+    }
+  }
+
+  @ViewBuilder private func sacarFoto(_ paseo: PaseoEnCurso) -> some View {
+    if UIImagePickerController.isSourceTypeAvailable(.camera), paseo.fotos.count < FotoPaseo.maximas {
+      let n = paseo.fotos.count
+      Button { camara = true } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "camera.fill")
+          if n > 0 { Text("\(n)").monospacedDigit() }
+        }
+      }
+      .secundario()
+      .accessibilityLabel(n == 0 ? "Sacar foto" : "Sacar otra foto, van \(n)")
     }
   }
 
@@ -213,26 +231,42 @@ private struct VerHecho: View {
   @Environment(\.dismiss) private var cerrar
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(hecho.titulo).font(.title2.weight(.heavy))
-      Text(pulga.hogar?.detalle(hecho) ?? "")
-      Spacer(minLength: 16)
-      if pulga.puedeDeshacer(hecho) {
-        Button {
-          pulga.borrar(hecho.id)
-          cerrar()
-        } label: {
-          Text("Desmarcar").frame(maxWidth: .infinity)
+    let fotos = pulga.hogar?.fotos(de: hecho.id) ?? []
+    // Quien ve el paseo puede sumar las suyas, aunque lo haya anotado otra persona.
+    let agrega = hecho.clase == .paseo && pulga.yo?.rol != .veterinaria
+    ScrollView {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(hecho.titulo).font(.title2.weight(.heavy))
+        Text(pulga.hogar?.detalle(hecho) ?? "")
+        if agrega || !fotos.isEmpty {
+          TiraFotos(
+            ids: fotos.map(\.id), agregar: agrega ? { pulga.agregarFotos($0, a: hecho) } : nil,
+            sePuedeQuitar: { id in fotos.first { $0.id == id }.map(pulga.puedeBorrar) ?? false },
+            quitar: pulga.borrar
+          )
+          .padding(.top, 14)
         }
-        .secundario()
-      } else {
-        Text("Solo un dueño puede desmarcar lo que anotó otra persona.")
-          .foregroundStyle(Color.gris)
+        Group {
+          if pulga.puedeDeshacer(hecho) {
+            Button {
+              pulga.borrar(hecho.id)
+              cerrar()
+            } label: {
+              Text("Desmarcar").frame(maxWidth: .infinity)
+            }
+            .secundario()
+          } else {
+            Text("Solo un dueño puede desmarcar lo que anotó otra persona.")
+              .foregroundStyle(Color.gris)
+          }
+        }
+        .padding(.top, 20)
       }
+      .padding(24).padding(.top, 12)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(24).padding(.top, 12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .presentationDetents([.height(230), .medium])
+    .scrollBounceBehavior(.basedOnSize)
+    .presentationDetents([.height(hecho.clase == .paseo ? 340 : 230), .large])
     .presentationBackground(.white)
   }
 }
@@ -280,7 +314,8 @@ private struct TerminarPaseo: View {
       titulo: "¿Cómo les fue?", listo: true,
       borrado: .init(
         boton: "Descartar, no salimos", titulo: "¿Descartar el paseo?",
-        texto: "No quedará anotado.", accion: pulga.descartarPaseo),
+        texto: pulga.paseo?.fotos.isEmpty == false
+          ? "No quedará anotado y se borran sus fotos." : "No quedará anotado.", accion: pulga.descartarPaseo),
       guardar: { pulga.terminarPaseo(pipi: pipi, popo: popo, nota: nota.oNada) }
     ) {
       Section {
@@ -289,7 +324,15 @@ private struct TerminarPaseo: View {
         TextField("Nota", text: $nota, axis: .vertical)
       }
       .tint(.naranjo)
+      Section("Fotos") {
+        TiraFotos(
+          ids: pulga.paseo?.fotos ?? [], agregar: { pulga.agregarFotos($0) },
+          quitar: pulga.quitarFotoDelPaseo
+        )
+        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 0))
+        .listRowBackground(Color.white)
+      }
     }
-    .presentationDetents([.medium, .large])
+    .presentationDetents([.large])
   }
 }

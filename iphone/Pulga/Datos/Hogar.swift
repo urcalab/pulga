@@ -67,6 +67,19 @@ struct Hogar: Identifiable, Equatable {
   }
   var pesos: [Peso] { de(Tipo.peso) { ($0.fecha, $0.id) < ($1.fecha, $1.id) } }
 
+  /// En el orden en que se agregaron. El id es el nombre del archivo y puede venir de
+  /// otro teléfono: uno que no lo parezca no se usa.
+  var fotos: [FotoPaseo] {
+    de(Tipo.fotoPaseo) { ($0.r.marca, $0.id) < ($1.r.marca, $1.id) }
+      .filter { $0.id.wholeMatch(of: /[A-Za-z0-9-]{8,80}/) != nil }
+  }
+  func fotos(de hecho: String) -> [FotoPaseo] { fotos.filter { $0.hecho == hecho } }
+
+  /// Las de paseos que alguien desmarcó sin poder borrar la foto de otra persona.
+  var fotosSueltas: [FotoPaseo] {
+    fotos.filter { $0.hecho.flatMap { registros[$0] }?.borrado == true }
+  }
+
   func persona(_ id: String?) -> Persona? {
     guard let r = self[id], r.tipo == Tipo.persona else { return nil }
     return Persona(r: r)
@@ -125,7 +138,8 @@ struct Hogar: Identifiable, Equatable {
     _ autor: (id: String, rol: Rol), _ nuevo: Registro, _ actual: Registro?
   ) -> Bool {
     func permitido(_ r: Registro) -> Bool {
-      autor.rol.edita(r.tipo) || (r.tipo == Tipo.hecho && r.datos["persona"] == .texto(autor.id))
+      autor.rol.edita(r.tipo)
+        || ([Tipo.hecho, Tipo.fotoPaseo].contains(r.tipo) && r.datos["persona"] == .texto(autor.id))
     }
     return permitido(nuevo) && (actual.map(permitido) ?? true)
   }

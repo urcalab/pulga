@@ -33,6 +33,8 @@
     { "tag": "v1", "new_sqlite_classes": ["Manada"] },
     { "tag": "v2", "new_sqlite_classes": ["Fichas", "Mensajero"] }
   ],
+  // Las fotos de los paseos, cifradas. Se crea una vez: npx wrangler@4 r2 bucket create pulga-fotos
+  "r2_buckets": [{ "binding": "FOTOS", "bucket_name": "pulga-fotos" }],
   // Secretos: APNS_KEY, APNS_KEY_ID y FCM_SERVICE_ACCOUNT, los mismos de las otras apps de
   // Urcalab. Sin ellos todo funciona, sin notificaciones entre teléfonos.
   "vars": { "APNS_TEAM_ID": "37AKWW8NZ2", "APNS_TOPIC": "cl.urcalab.pulga" },

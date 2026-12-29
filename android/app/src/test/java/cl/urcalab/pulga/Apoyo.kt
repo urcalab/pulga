@@ -36,6 +36,25 @@ class ServidorDeMentira : Red {
     /** Cifrados, como los ve el servidor. */
     var avisos = emptyList<JSONObject>()
 
+    /** Cifradas, como las guarda el servidor. */
+    val fotos = HashMap<String, Pair<String, ByteArray>>()
+    var sinEspacio = false
+    var alSubir: (() -> Unit)? = null
+
+    override fun subir(ruta: String, token: String, datos: ByteArray): Respuesta {
+        if (sinSenal) throw IOException()
+        val yo = miembros[token] ?: return Respuesta(401, JSONObject())
+        if (sinEspacio) return Respuesta(413, JSONObject())
+        fotos[ruta.substringAfterLast("/")] = yo.first to datos
+        alSubir?.let { alSubir = null; it() }
+        return Respuesta(200, JSONObject())
+    }
+
+    override fun bajar(ruta: String, token: String): ByteArray? {
+        if (sinSenal) throw IOException()
+        return if (token in miembros) fotos[ruta.substringAfterLast("/")]?.second else null
+    }
+
     override fun pedir(metodo: String, ruta: String, token: String, cuerpo: JSONObject?): Respuesta {
         if (sinSenal) throw IOException()
         pedidos++
@@ -75,6 +94,12 @@ class ServidorDeMentira : Red {
         }
         if (p[1] == "miembros") {
             miembros.values.removeIf { it.first == p[2] }
+            return no(200)
+        }
+        if (p[1] == "fotos") {
+            val f = fotos[p[2]]
+            if (f != null && f.first != yo.first && yo.second != "dueno") return no(403)
+            fotos.remove(p[2])
             return no(200)
         }
         if (p[1] == "telefono") {

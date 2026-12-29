@@ -22,8 +22,11 @@ class Ajustes(
 
 data class FichaEnviada(val secreto: String, val contenido: String)
 
-/** Guarda todo en archivos JSON dentro de la carpeta privada de la app. */
-class Almacen(private val carpeta: File) {
+/**
+ * Guarda todo en archivos JSON dentro de la carpeta privada de la app. En [cache] van las fotos que
+ * ya están en el servidor: si falta espacio, el teléfono las borra y se vuelven a bajar.
+ */
+class Almacen(private val carpeta: File, private val cache: File = File(carpeta, "cache")) {
     private val ajustes = File(carpeta, "ajustes.json")
     private val hogares = File(carpeta, "hogares")
     private fun archivo(id: String) = File(hogares, "$id.json")
@@ -69,13 +72,43 @@ class Almacen(private val carpeta: File) {
             "enlace" to h.enlace?.json(), "pendientes" to JSONArray(h.pendientes),
             "novedades" to JSONArray(h.novedades.map { it.json() })))
 
-    fun borrar(id: String) { archivo(id).delete() }
+    fun borrar(id: String) {
+        archivo(id).delete()
+        sinSubir(id).deleteRecursively()
+        subidas(id).deleteRecursively()
+    }
+
+    // Fotos de paseos
+
+    /** Lo que hay en esta carpeta es lo que falta subir. */
+    private fun sinSubir(hogar: String) = File(carpeta, "fotos/$hogar")
+    private fun subidas(hogar: String) = File(cache, "fotos/$hogar")
+
+    fun foto(id: String, hogar: String): ByteArray? =
+        listOf(sinSubir(hogar), subidas(hogar)).firstNotNullOfOrNull { c ->
+            runCatching { File(c, id).readBytes() }.getOrNull()
+        }
+
+    fun guardarFoto(jpg: ByteArray, id: String, hogar: String, subida: Boolean = false) =
+        escribir(File(if (subida) subidas(hogar) else sinSubir(hogar), id), jpg)
+
+    fun fotoSubida(id: String, hogar: String) { File(sinSubir(hogar), id).delete() }
+
+    fun borrarFoto(id: String, hogar: String) {
+        File(sinSubir(hogar), id).delete()
+        File(subidas(hogar), id).delete()
+    }
+
+    fun fotosSinSubir(hogar: String) = sinSubir(hogar).list().orEmpty().sorted()
+    fun fotosGuardadas(hogar: String) = fotosSinSubir(hogar) + subidas(hogar).list().orEmpty().sorted()
+
+    private fun escribir(destino: File, json: JSONObject) = escribir(destino, json.toString().toByteArray())
 
     /** Atómico: si el teléfono se apaga a la mitad, queda la versión anterior. */
-    private fun escribir(destino: File, json: JSONObject) {
+    private fun escribir(destino: File, contenido: ByteArray) {
         Files.createDirectories(destino.parentFile!!.toPath())
         val nuevo = File(destino.path + ".nuevo")
-        nuevo.writeText(json.toString())
+        nuevo.writeBytes(contenido)
         Files.move(
             nuevo.toPath(), destino.toPath(), StandardCopyOption.ATOMIC_MOVE,
             StandardCopyOption.REPLACE_EXISTING)

@@ -13,6 +13,8 @@ struct Enlace: Equatable {
   var hasta = 0
   /// Personas borradas a las que falta cortarles el acceso.
   var porSacar: [String] = []
+  /// Fotos borradas que falta borrar del servidor.
+  var fotosPorBorrar: [String] = []
   /// Alguien sacó a este teléfono de la manada.
   var fuera = false
   /// A dónde el servidor sabe que tiene que mandarle notificaciones.
@@ -33,7 +35,10 @@ struct Enlace: Equatable {
     self.token = token
     self.clave = clave
     creada = j["creada"] as? Bool ?? true
-    hasta = j["hasta"] as? Int ?? 0
+    // La versión anterior no entendía las fotos de paseos y dejó pasar las que subió
+    // un cuidador: se vuelve a recibir todo una vez.
+    hasta = j["version"] as? Int == 2 ? j["hasta"] as? Int ?? 0 : 0
+    fotosPorBorrar = j["fotosPorBorrar"] as? [String] ?? []
     porSacar = j["porSacar"] as? [String] ?? []
     fuera = j["fuera"] as? Bool ?? false
     push = j["push"] as? String
@@ -41,8 +46,8 @@ struct Enlace: Equatable {
 
   var json: [String: Any] {
     var j: [String: Any] = [
-      "token": token, "clave": clave, "creada": creada, "hasta": hasta, "porSacar": porSacar,
-      "fuera": fuera,
+      "version": 2, "token": token, "clave": clave, "creada": creada, "hasta": hasta,
+      "porSacar": porSacar, "fotosPorBorrar": fotosPorBorrar, "fuera": fuera,
     ]
     j["push"] = push
     return j
@@ -78,16 +83,26 @@ struct Cifrado {
   }
 
   func cerrar(_ r: Registro) throws -> String {
-    let datos = try JSONSerialization.data(withJSONObject: r.json)
-    return try AES.GCM.seal(datos, using: clave, authenticating: Data("\(hogar)/\(r.id)".utf8))
-      .combined!.base64EncodedString()
+    try cerrar(JSONSerialization.data(withJSONObject: r.json), r.id).base64EncodedString()
+  }
+
+  /// Una foto va como bytes, sin base64. Su nombre no puede ser el de un registro.
+  func cerrarFoto(_ jpg: Data, id: String) throws -> Data { try cerrar(jpg, "\(id).jpg") }
+  func abrirFoto(_ contenido: Data, id: String) -> Data? { abrir(contenido, "\(id).jpg") }
+
+  private func cerrar(_ datos: Data, _ nombre: String) throws -> Data {
+    try AES.GCM.seal(datos, using: clave, authenticating: Data("\(hogar)/\(nombre)".utf8)).combined!
+  }
+
+  private func abrir(_ contenido: Data, _ nombre: String) -> Data? {
+    (try? AES.GCM.SealedBox(combined: contenido)).flatMap {
+      try? AES.GCM.open($0, using: clave, authenticating: Data("\(hogar)/\(nombre)".utf8))
+    }
   }
 
   /// Nil si no se puede leer o viene cambiado.
   func abrir(_ contenido: String, id: String) -> Registro? {
-    guard let datos = Data(base64Encoded: contenido),
-      let caja = try? AES.GCM.SealedBox(combined: datos),
-      let abierto = try? AES.GCM.open(caja, using: clave, authenticating: Data("\(hogar)/\(id)".utf8)),
+    guard let datos = Data(base64Encoded: contenido), let abierto = abrir(datos, id),
       let json = try? JSONSerialization.jsonObject(with: abierto),
       let r = Registro(json: json), r.id == id
     else { return nil }

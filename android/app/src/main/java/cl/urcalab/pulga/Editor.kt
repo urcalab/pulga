@@ -226,7 +226,9 @@ class Editor(
                 val opciones = listOf("Sacar foto", "Elegir de la galería") +
                     listOfNotNull("Quitar foto".takeIf { actual != null })
                 AlertDialog.Builder(act).setItems(opciones.toTypedArray()) { _, i ->
-                    if (i == 2) poner(null) else act.pedirFoto(camara = i == 0, maximo) { poner(it) }
+                    if (i == 2) poner(null) else act.pedirFotos(camara = i == 0, maximo) {
+                        poner(java.util.Base64.getEncoder().encodeToString(it[0]))
+                    }
                 }.show()
             }, JUSTO)
         }

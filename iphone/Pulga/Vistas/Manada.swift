@@ -56,6 +56,13 @@ struct PantallaManada: View {
         }
       Label(texto, systemImage: icono)
         .font(.footnote).foregroundStyle(pulga.conexion == .lleno ? Color.rojo : .gris).sinLinea()
+      if pulga.fotosLlenas {
+        Label(
+          "No caben más fotos de paseos. Las nuevas quedan solo en este teléfono hasta que borren algunas antiguas.",
+          systemImage: "exclamationmark.triangle.fill"
+        )
+        .font(.footnote).foregroundStyle(Color.rojo).sinLinea()
+      }
     }
   }
 

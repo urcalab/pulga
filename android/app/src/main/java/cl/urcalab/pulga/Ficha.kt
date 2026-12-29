@@ -306,15 +306,14 @@ private fun editarMascota(act: MainActivity, m: Mascota) {
 private fun verFoto(act: MainActivity, id: String) {
     val b = imagen(act.pulga.hogar?.get(id)?.texto("jpg")) ?: return
     Hoja(act, "Foto", "Listo").apply {
-        cuerpo.setPadding(0, 0, 0, 0)
-        cuerpo.poner(FotoAmpliable(act, b), alto = (act.resources.displayMetrics.heightPixels / act.resources.displayMetrics.density * 0.8f).toInt())
+        cuerpo.ampliable(act, b)
         abrir()
     }
 }
 
 /** Se agranda con dos dedos y se mueve con uno, para leer un carnet. */
 @SuppressLint("ViewConstructor")
-private class FotoAmpliable(c: Context, private val b: Bitmap) : ImageView(c) {
+class FotoAmpliable(c: Context, private val b: Bitmap) : ImageView(c) {
     private var escala = 1f
     private var dx = 0f
     private var dy = 0f

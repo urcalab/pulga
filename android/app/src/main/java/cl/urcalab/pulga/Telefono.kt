@@ -16,12 +16,16 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import android.util.LruCache
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
@@ -37,7 +41,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         telefono = Telefono(this)
-        pulga = Pulga(Almacen(File(filesDir, "pulga")), telefono, RedPulga())
+        pulga = Pulga(Almacen(File(filesDir, "pulga"), File(cacheDir, "pulga")), telefono, RedPulga())
         telefono.alCambiar()
     }
 }
@@ -48,6 +52,9 @@ val Context.app get() = applicationContext as App
 class Telefono(private val app: App) : Servicios {
     private val principal = Handler(Looper.getMainLooper())
     private val fondo = Executors.newSingleThreadExecutor()
+    /** Aparte, para que ver una foto no espere a que termine de subir otra. */
+    private val fotos = Executors.newFixedThreadPool(2)
+    private val miniaturas = LruCache<String, Bitmap>(40)
     private val avisos = app.getSystemService(NotificationManager::class.java)
     private val alarmas = app.getSystemService(AlarmManager::class.java)
     private val marcas = app.getSharedPreferences("avisos", Context.MODE_PRIVATE)
@@ -84,6 +91,20 @@ class Telefono(private val app: App) : Servicios {
         var problema: Problema? = null
         val r = try { accion() } catch (e: Problema) { problema = e; null }
         principal.post { listo(r, problema) }
+    }
+
+    /** Una miniatura ya vista sale de inmediato, para que no parpadee al redibujar la pantalla. */
+    fun miniatura(id: String): Bitmap? = miniaturas[id]
+
+    fun foto(id: String, lado: Int?, listo: (Bitmap?) -> Unit) = fotos.execute {
+        val b = runCatching {
+            app.pulga.foto(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                ?.let { if (lado == null) it else ThumbnailUtils.extractThumbnail(it, lado, lado) }
+        }.getOrNull()
+        principal.post {
+            if (b != null && lado != null) miniaturas.put(id, b)
+            listo(b)
+        }
     }
 
     fun sincronizar(alTerminar: () -> Unit = {}) = enFondo {

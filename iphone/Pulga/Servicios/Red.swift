@@ -19,6 +19,10 @@ protocol Red: Sendable {
   /// `ruta` parte después de /v1/. Falla solo si no hubo respuesta.
   func pedir(_ metodo: String, _ ruta: String, token: String, _ cuerpo: [String: Any]?) async throws
     -> Respuesta
+  /// Una foto ya cifrada.
+  func subir(_ ruta: String, token: String, _ datos: Data) async throws -> Respuesta
+  /// Nil si no está.
+  func bajar(_ ruta: String, token: String) async throws -> Data?
 }
 
 struct RedPulga: Red {
@@ -32,14 +36,35 @@ struct RedPulga: Red {
   func pedir(_ metodo: String, _ ruta: String, token: String, _ cuerpo: [String: Any]?) async throws
     -> Respuesta
   {
+    try respuesta(
+      await mandar(metodo, ruta, token, cuerpo.map { try JSONSerialization.data(withJSONObject: $0) }))
+  }
+
+  func subir(_ ruta: String, token: String, _ datos: Data) async throws -> Respuesta {
+    try respuesta(await mandar("PUT", ruta, token, datos))
+  }
+
+  func bajar(_ ruta: String, token: String) async throws -> Data? {
+    let (estado, datos) = try await mandar("GET", ruta, token, nil)
+    return estado == 200 ? datos : nil
+  }
+
+  private func mandar(_ metodo: String, _ ruta: String, _ token: String, _ cuerpo: Data?) async throws
+    -> (Int, Data)
+  {
     var p = URLRequest(url: URL(string: "https://pulga.urcalab.com/v1/\(ruta)")!)
     p.httpMethod = metodo
     p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    p.httpBody = try cuerpo.map { try JSONSerialization.data(withJSONObject: $0) }
+    p.httpBody = cuerpo
     let (datos, r) = try await Self.sesion.data(for: p)
-    let json = try? JSONSerialization.jsonObject(with: datos) as? [String: Any]
+    guard let http = r as? HTTPURLResponse else { throw Problema.sinConexion }
+    return (http.statusCode, datos)
+  }
+
+  private func respuesta(_ r: (Int, Data)) throws -> Respuesta {
     // Una respuesta que no es JSON viene de otro lado, como el wifi de un hotel.
-    guard let json, let http = r as? HTTPURLResponse else { throw Problema.sinConexion }
-    return Respuesta(estado: http.statusCode, json: json)
+    guard let json = try? JSONSerialization.jsonObject(with: r.1) as? [String: Any]
+    else { throw Problema.sinConexion }
+    return Respuesta(estado: r.0, json: json)
   }
 }

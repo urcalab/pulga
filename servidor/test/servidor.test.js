@@ -31,7 +31,10 @@ function objetos(Clase, env) {
           }
         }
         const kv = new Map()
-        const storage = { sql: { exec }, transactionSync, get: async (k) => kv.get(k), put: async (k, v) => kv.set(k, v) }
+        const storage = {
+          sql: { exec }, transactionSync, get: async (k) => kv.get(k), put: async (k, v) => kv.set(k, v),
+          setAlarm: async (cuando) => { todas.get(n).alarma = cuando },
+        }
         todas.set(n, { db, objeto: new Clase({ storage, waitUntil: (p) => enFondo.push(p) }, env) })
       }
       const { objeto } = todas.get(n)
@@ -40,6 +43,24 @@ function objetos(Clase, env) {
   }
 }
 const base = (m) => env.MANADAS.bases.get(m.manada).db
+
+/** Lo justo de R2. */
+class Balde extends Map {
+  async put(k, v) { this.set(k, Buffer.from(v)) }
+  async get(k) { return super.has(k) ? { body: super.get(k) } : null }
+  async delete(ks) {
+    if (this.caido) throw new Error('R2 no contesta')
+    for (const k of ks) super.delete(k)
+  }
+}
+/** Lo que hace Cloudflare cuando llega la hora. */
+async function sonarAlarma(m) {
+  const b = env.MANADAS.bases.get(m.manada)
+  const { alarma } = b
+  b.alarma = null
+  if (alarma) await b.objeto.alarm()
+  return alarma
+}
 
 const secreto = () => randomBytes(32).toString('base64url')
 let env
@@ -50,6 +71,7 @@ beforeEach(() => {
   env.MANADAS = objetos(Manada, env)
   env.FICHAS = objetos(Fichas, env)
   env.MENSAJERO = objetos(Mensajero, env)
+  env.FOTOS = new Balde()
 })
 
 async function pedir(metodo, ruta, cuerpo, token) {
@@ -389,4 +411,92 @@ test('si la base se reinicia justo en ese momento, se repite el pedido', async (
   }
   assert.equal((await en(leo, 'POST', '/sync', { cambios: cambio() })).estado, 200)
   assert.equal((await pedir('PUT', 'fichas', FICHA, secreto())).estado, 200)
+})
+
+// Fotos de los paseos
+
+async function foto(m, metodo, id, bytes, token = m.token) {
+  const r = await servidor.fetch(new Request(`https://x/v1/manadas/${m.manada}/fotos/${id}`, {
+    method: metodo, body: bytes, headers: token ? { authorization: `Bearer ${token}` } : {},
+  }), env)
+  return { estado: r.status, bytes: Buffer.from(await r.arrayBuffer()) }
+}
+const jpg = Buffer.from('una foto cifrada')
+
+test('la foto que sube un cuidador la baja toda la manada, tal cual', async () => {
+  const a = await dueno()
+  const [c, v] = [await sumar(a, 'cuidador'), await sumar(a, 'veterinaria')]
+  const id = randomUUID()
+  assert.equal((await foto(a, 'GET', id)).estado, 404)
+  assert.equal((await foto(c, 'PUT', id, jpg)).estado, 200)
+  // Repetir porque se cortó la señal da lo mismo.
+  assert.equal((await foto(c, 'PUT', id, jpg)).estado, 200)
+  for (const quien of [a, c, v]) {
+    const r = await foto(quien, 'GET', id)
+    assert.deepEqual([r.estado, r.bytes], [200, jpg])
+  }
+  assert.deepEqual([...env.FOTOS.keys()], [`${a.manada}/${id}`])
+})
+
+test('sin ser de la manada no se sube, ni se baja, ni se borra una foto', async () => {
+  const [a, otra] = [await dueno(), await dueno()]
+  const id = randomUUID()
+  await foto(a, 'PUT', id, jpg)
+  for (const token of [otra.token, secreto(), null]) {
+    for (const [metodo, bytes] of [['GET'], ['DELETE'], ['PUT', jpg]]) {
+      assert.equal((await foto(a, metodo, id, bytes, token)).estado, 401)
+    }
+  }
+  // Ni desde otra manada con el mismo id.
+  assert.equal((await foto(otra, 'GET', id)).estado, 404)
+  const nadie = { manada: randomUUID(), token: secreto() }
+  assert.equal((await foto(nadie, 'PUT', id, jpg)).estado, 401)
+  assert.equal(env.FOTOS.size, 1)
+})
+
+test('una foto la borra quien la subió o un dueño, y sale de R2', async () => {
+  const a = await dueno()
+  const [b, c] = [await sumar(a, 'cuidador'), await sumar(a, 'cuidador')]
+  const [una, dos] = [randomUUID(), randomUUID()]
+  await foto(b, 'PUT', una, jpg)
+  await foto(b, 'PUT', dos, jpg)
+  assert.equal((await foto(c, 'DELETE', una)).estado, 403)
+  assert.equal((await foto(c, 'PUT', una, jpg)).estado, 403)
+  assert.equal((await foto(b, 'DELETE', una)).estado, 200)
+  assert.equal((await foto(a, 'DELETE', dos)).estado, 200)
+  assert.equal((await foto(a, 'DELETE', dos)).estado, 200)
+  assert.equal((await foto(a, 'GET', una)).estado, 404)
+  // Si R2 falla, no se olvida de lo que falta.
+  env.FOTOS.caido = true
+  await assert.rejects(sonarAlarma(a))
+  env.FOTOS.caido = false
+  await env.MANADAS.bases.get(a.manada).objeto.alarm()
+  assert.equal(env.FOTOS.size, 0)
+  assert.equal(await sonarAlarma(a), null)
+})
+
+test('al irse el último se borran también las fotos, sin tocar las de otros', async () => {
+  const [a, otra] = [await dueno(), await dueno()]
+  const b = await sumar(a, 'cuidador')
+  await foto(a, 'PUT', randomUUID(), jpg)
+  await foto(b, 'PUT', randomUUID(), jpg)
+  await foto(otra, 'PUT', randomUUID(), jpg)
+  await en(b, 'DELETE', `/miembros/${b.persona}`)
+  assert.equal(await sonarAlarma(a), undefined)
+  await en(a, 'DELETE', `/miembros/${a.persona}`)
+  await sonarAlarma(a)
+  assert.deepEqual([...env.FOTOS.keys()].map((k) => k.split('/')[0]), [otra.manada])
+})
+
+test('las fotos tienen un tamaño y un espacio máximos', async () => {
+  const a = await dueno()
+  assert.equal((await foto(a, 'PUT', randomUUID(), Buffer.alloc(3_000_001))).estado, 413)
+  assert.equal((await foto(a, 'PUT', randomUUID(), Buffer.alloc(0))).estado, 400)
+  assert.equal((await foto(a, 'PUT', 'x', jpg)).estado, 400)
+  const id = randomUUID()
+  await foto(a, 'PUT', id, jpg)
+  base(a).prepare('INSERT INTO fotos VALUES (?, ?, ?)').run('relleno-1', a.persona, 499_999_980)
+  assert.equal((await foto(a, 'PUT', randomUUID(), jpg)).estado, 413)
+  // Volver a subir la misma no cuenta dos veces.
+  assert.equal((await foto(a, 'PUT', id, jpg)).estado, 200)
 })

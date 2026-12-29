@@ -102,7 +102,10 @@ struct Raiz: View {
       }
       .onChange(of: fase, initial: true) {
         if fase == .active { Task { await pulga.refrescar() } }
-        if fase == .background, pulga.hogar?.enlace != nil { PulgaApp.agendar() }
+        if fase == .background, pulga.hogar?.enlace != nil {
+          PulgaApp.agendar()
+          terminarDeSubir()
+        }
       }
       .task(id: fase) {
         // Con la app a la vista, lo que marcan los demás aparece solo.
@@ -111,6 +114,21 @@ struct Raiz: View {
           try? await Task.sleep(for: .seconds(30))
         }
       }
+  }
+
+  /// Unos segundos más para lo que se marcó justo antes de guardar el teléfono.
+  private func terminarDeSubir() {
+    let app = UIApplication.shared
+    var permiso = UIBackgroundTaskIdentifier.invalid
+    let soltar = {
+      app.endBackgroundTask(permiso)
+      permiso = .invalid
+    }
+    permiso = app.beginBackgroundTask(expirationHandler: soltar)
+    Task {
+      await pulga.sincronizar()
+      if permiso != .invalid { soltar() }
+    }
   }
 
   @ViewBuilder private var contenido: some View {

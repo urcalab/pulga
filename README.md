@@ -26,11 +26,24 @@ después del `#`, así que el navegador nunca la manda al servidor.
 | Rol | Ve | Cambia |
 | --- | --- | --- |
 | Dueño/a | Todo | Todo, e invita |
-| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace |
+| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace y suma fotos a los paseos |
 | Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios |
 
 Cada persona usa un solo teléfono: una invitación nueva desconecta el anterior.
 Al irse la última persona se borra todo lo del servidor.
+
+## Las fotos de los paseos
+
+Cada foto es un registro `foto-paseo` (`hecho` y `persona`), para que dos personas puedan sumar
+al mismo paseo sin pisarse. La imagen va aparte: el teléfono la achica a 1600 px, con lo que
+pierde la ubicación, la cifra con la clave de la manada y la sube a R2 (`pulga-fotos`) con el id
+del registro como nombre. Son hasta 10 por paseo y 500 MB por manada.
+
+En el teléfono, `fotos/<manada>` guarda lo que falta subir; una vez arriba pasa a la caché del
+sistema y se vuelve a bajar si hace falta. Sin manada, las fotos no salen del teléfono.
+
+La borra quien la sacó o un dueño. El servidor la saca de R2 un minuto después, con una alarma
+que reintenta si falla.
 
 ## La ficha sin nombres
 
@@ -128,7 +141,8 @@ para borrar datos es `/privacidad#borrar`.
     node --test
     npx wrangler@4 deploy
 
-Publicar necesita `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
+Publicar necesita `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. La primera vez hay que crear
+el lugar de las fotos, con una llave que pueda editar R2: `npx wrangler@4 r2 bucket create pulga-fotos`.
 
 Las notificaciones usan tres secretos, los mismos de las otras apps de Urcalab
 (1Password, DevOps Routines): `APNS_KEY`, `APNS_KEY_ID` y `FCM_SERVICE_ACCOUNT`. Se

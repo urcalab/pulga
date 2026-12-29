@@ -116,6 +116,27 @@ class DatosTest {
 
     // Lo mismo que el iPhone. Ver ejemplos/README.md.
 
+    @Test fun unaFotoCifradaPorFueraSeLeeIgual() {
+        val e = ejemplo("cifrado.json")
+        val f = e.getJSONObject("foto")
+        val c = Cifrado(e.getString("clave"), e.getString("hogar"))
+        val id = f.getString("id")
+        val b64 = java.util.Base64.getDecoder()
+        val jpg = b64.decode(f.getString("jpg"))
+        assertArrayEquals(jpg, c.abrirFoto(b64.decode(f.getString("contenido")), id))
+        assertArrayEquals(jpg, c.abrirFoto(c.cerrarFoto(jpg, id), id))
+        // Ni con otro nombre ni cambiada.
+        assertNull(c.abrirFoto(c.cerrarFoto(jpg, id), "otra-foto"))
+        assertNull(c.abrirFoto(byteArrayOf(1, 2, 3), id))
+    }
+
+    @Test fun unaFotoConUnNombreRaroNoSeUsa() {
+        val h = Hogar()
+        h.poner(Tipo.HECHO, "paseo-0001", datos("clase" to "paseo"))
+        h.poner(Tipo.FOTO_PASEO, "../../ajustes.json", datos("hecho" to "paseo-0001"))
+        assertTrue(h.fotos.isEmpty())
+    }
+
     @Test fun entiendeLoCifradoYElEnlace() {
         val e = ejemplo("cifrado.json")
         fun t(campo: String) = e.getString(campo)

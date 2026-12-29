@@ -14,6 +14,7 @@ object Tipo {
     const val VETERINARIO = "veterinario"
     const val PESO = "peso"
     const val FOTO = "foto"
+    const val FOTO_PASEO = "foto-paseo"
     const val FICHA = "ficha"
 }
 

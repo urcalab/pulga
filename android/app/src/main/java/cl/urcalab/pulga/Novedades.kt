@@ -39,7 +39,8 @@ fun Hogar.novedad(r: Registro, antes: Registro?, yo: Persona, ahora: Long): Nove
         Tipo.HECHO -> {
             val h = Hecho(r)
             val detalle = listOfNotNull(
-                h.duracion?.let(::duracionTexto), "pipí".takeIf { h.pipi }, "popó".takeIf { h.popo }, h.nota)
+                h.duracion?.let(::duracionTexto), "pipí".takeIf { h.pipi }, "popó".takeIf { h.popo },
+                cuantasFotos(h), h.nota)
             when {
                 h.nota != null && h.nota != antes?.texto("nota") ->
                     a("${yo.nombre} anotó algo de $nombre", (listOf(h.titulo) + detalle).joinToString(" · "))

@@ -21,6 +21,10 @@ enum Conexion { case alDia, sinConexion, lleno }
   private(set) var hogares: [Hogar]
   private(set) var avisosApagados = false
   private(set) var conexion = Conexion.alDia
+  /// Cambia cada vez que se sincroniza con señal, para volver a buscar las fotos que faltan.
+  private(set) var vuelta = 0
+  /// El servidor no acepta más fotos de paseos. Las nuevas quedan en este teléfono.
+  private(set) var fotosLlenas = false
   /// Se muestra si el teléfono no pudo guardar, por ejemplo por falta de espacio.
   var falla: String?
 
@@ -140,7 +144,13 @@ enum Conexion { case alDia, sinConexion, lleno }
   func borrar(_ id: String) {
     cambiarHogar { h in
       if h.enlace != nil, h.persona(id) != nil { h.enlace?.porSacar.append(id) }
-      h.borrar(id, equipo: ajustes.equipo, ahora: ahora())
+      // Un cuidador no puede borrar la foto que otro sumó a su paseo; lo hará un dueño.
+      for f in h.fotos(de: id) where puedeBorrar(f) { quitar(f, de: &h) }
+      if let f = h.fotos.first(where: { $0.id == id }) {
+        quitar(f, de: &h)
+      } else {
+        h.borrar(id, equipo: ajustes.equipo, ahora: ahora())
+      }
       // Se deshizo antes de que saliera: no hay nada que contar.
       h.novedades.removeAll { $0.id == "aviso-\(id)" }
     }
@@ -160,6 +170,64 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   func puedeDeshacer(_ h: Hecho) -> Bool { puedo(Tipo.hecho) || h.persona == yo?.id }
 
+  // MARK: Fotos de paseos
+
+  func puedeBorrar(_ f: FotoPaseo) -> Bool { puedo(Tipo.fotoPaseo) || f.persona == yo?.id }
+
+  /// Suma fotos a un paseo que ya terminó.
+  func agregarFotos(_ jpgs: [Data], a hecho: Hecho) {
+    guard let h = hogar else { return }
+    let caben = max(0, FotoPaseo.maximas - h.fotos(de: hecho.id).count)
+    for id in guardarFotos(jpgs.prefix(caben), en: h.id) { anotarFoto(id, de: hecho.id) }
+  }
+
+  /// Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app.
+  func agregarFotos(_ jpgs: [Data]) {
+    guard let p = paseo else { return }
+    let ids = guardarFotos(jpgs.prefix(max(0, FotoPaseo.maximas - p.fotos.count)), en: p.hogar)
+    cambiarAjustes { $0.paseo?.fotos += ids }
+  }
+
+  func quitarFotoDelPaseo(_ id: String) {
+    guard let p = paseo else { return }
+    cambiarAjustes { $0.paseo?.fotos.removeAll { $0 == id } }
+    almacen.borrarFoto(id, de: p.hogar)
+  }
+
+  private func guardarFotos(_ jpgs: some Sequence<Data>, en hogar: String) -> [String] {
+    jpgs.compactMap { jpg in
+      let id = UUID().uuidString.lowercased()
+      return intentar { try almacen.guardarFoto(jpg, id, de: hogar) } ? id : nil
+    }
+  }
+
+  private func anotarFoto(_ id: String, de hecho: String) {
+    guardar(Tipo.fotoPaseo, ["hecho": .texto(hecho), "persona": Valor(yo?.id)], id: id)
+  }
+
+  private func quitar(_ f: FotoPaseo, de h: inout Hogar) {
+    h.borrar(f.id, equipo: ajustes.equipo, ahora: ahora())
+    // Aunque no haya alcanzado a subir: puede ir en camino.
+    h.enlace?.fotosPorBorrar.append(f.id)
+    almacen.borrarFoto(f.id, de: h.id)
+  }
+
+  /// La imagen, de este teléfono o del servidor. Nil si no hay señal o si quien la
+  /// sacó todavía no la sube.
+  func foto(_ id: String) async -> Data? {
+    guard let h = hogar else { return nil }
+    if let jpg = almacen.foto(id, de: h.id) { return jpg }
+    guard let e = h.enlace, e.creada, let cifrado = Cifrado(clave: e.clave, hogar: h.id),
+      let datos = try? await red.bajar("manadas/\(h.id)/fotos/\(id)", token: e.token),
+      let jpg = cifrado.abrirFoto(datos, id: id)
+    else { return nil }
+    // Si la borraron mientras bajaba, no se guarda.
+    if hogares.first(where: { $0.id == h.id })?[id] != nil {
+      try? almacen.guardarFoto(jpg, id, de: h.id, subida: true)
+    }
+    return jpg
+  }
+
   // MARK: Paseo
 
   var paseo: PaseoEnCurso? {
@@ -175,7 +243,10 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   func terminarPaseo(pipi: Bool, popo: Bool, nota: String?) {
     guard let p = paseo, let h = hogar else { return }
-    // Primero se guarda y después se cierra: si algo falla, no se pierde.
+    // Primero se guarda y después se cierra: si algo falla, no se pierde. Las fotos van
+    // antes para que la novedad las cuente.
+    let id = UUID().uuidString.lowercased()
+    for f in p.fotos { anotarFoto(f, de: id) }
     guardar(
       Tipo.hecho,
       [
@@ -183,11 +254,16 @@ enum Conexion { case alDia, sinConexion, lleno }
         "rutina": Valor(p.rutina), "fecha": .texto(p.inicio.iso), "inicio": .entero(p.inicio.ms),
         "fin": .entero(ahora().ms), "persona": Valor(yo?.id), "pipi": pipi ? true : nil,
         "popo": popo ? true : nil, "nota": Valor(nota),
-      ])
-    descartarPaseo()
+      ], id: id)
+    cerrarPaseo()
   }
 
   func descartarPaseo() {
+    if let p = ajustes.paseo { p.fotos.forEach { almacen.borrarFoto($0, de: p.hogar) } }
+    cerrarPaseo()
+  }
+
+  private func cerrarPaseo() {
     cambiarAjustes { $0.paseo = nil }
     servicios.paseoTermino()
   }
@@ -287,6 +363,55 @@ enum Conexion { case alDia, sinConexion, lleno }
     }
     try await sacarPendientes(id)
     try await registrarDestino(id)
+    try await sincronizarFotos(id)
+  }
+
+  /// Sube las fotos que faltan y borra del servidor las que se quitaron.
+  private func sincronizarFotos(_ id: String) async throws {
+    guard let h = hogares.first(where: { $0.id == id }), let e = h.enlace,
+      let cifrado = Cifrado(clave: e.clave, hogar: id)
+    else { return }
+    if yoEn(h)?.rol == .dueno, !h.fotosSueltas.isEmpty {
+      cambiar(id) { h in h.fotosSueltas.forEach { quitar($0, de: &h) } }
+      sincronizarPronto()
+    }
+    limpiarFotos(id)
+    var llenas = false
+    for foto in almacen.fotosSinSubir(id) {
+      // Las del paseo en curso esperan a que termine.
+      guard hogares.first(where: { $0.id == id })?[foto] != nil,
+        let jpg = almacen.foto(foto, de: id)
+      else { continue }
+      let r = try await red.subir(
+        "manadas/\(id)/fotos/\(foto)", token: e.token, cifrado.cerrarFoto(jpg, id: foto))
+      switch r.estado {
+      case 200:
+        // Si la quitaron mientras subía, ya está anotada para borrarse.
+        if hogares.first(where: { $0.id == id })?[foto] != nil {
+          try almacen.guardarFoto(jpg, foto, de: id, subida: true)
+          almacen.fotoSubida(foto, de: id)
+        }
+      case 413: llenas = true
+      // Muchas seguidas: el resto va en la próxima vuelta.
+      case 429: return
+      default: throw Problema.sinConexion
+      }
+      if llenas { break }
+    }
+    if fotosLlenas != llenas { fotosLlenas = llenas }
+    vuelta += 1
+    while let foto = hogares.first(where: { $0.id == id })?.enlace?.fotosPorBorrar.first {
+      let r = try await red.pedir("DELETE", "manadas/\(id)/fotos/\(foto)", token: e.token, nil)
+      guard [200, 403].contains(r.estado) else { throw Problema.sinConexion }
+      cambiar(id) { $0.enlace?.fotosPorBorrar.removeAll { $0 == foto } }
+    }
+  }
+
+  /// Borra de este teléfono las que quitó otra persona.
+  private func limpiarFotos(_ id: String) {
+    guard let h = hogares.first(where: { $0.id == id }) else { return }
+    let sirven = Set(h.fotos.map(\.id) + (ajustes.paseo?.fotos ?? []))
+    for f in almacen.fotosGuardadas(id) where !sirven.contains(f) { almacen.borrarFoto(f, de: id) }
   }
 
   /// Le dice al servidor a dónde mandar las notificaciones de esta manada.
@@ -442,9 +567,14 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   private func guardarHogar(_ h: Hogar) { intentar { try almacen.guardar(h) } }
 
-  private func intentar(_ accion: () throws -> Void) {
-    do { try accion() } catch {
+  @discardableResult
+  private func intentar(_ accion: () throws -> Void) -> Bool {
+    do {
+      try accion()
+      return true
+    } catch {
       falla = "No se pudo guardar el último cambio. Revisa si queda espacio en el teléfono."
+      return false
     }
   }
 }

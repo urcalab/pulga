@@ -54,7 +54,8 @@ extension Hogar {
     case Tipo.hecho:
       let h = Hecho(r: r)
       let detalle = [
-        h.duracion.map(duracionTexto), h.pipi ? "pipí" : nil, h.popo ? "popó" : nil, h.nota,
+        h.duracion.map(duracionTexto), h.pipi ? "pipí" : nil, h.popo ? "popó" : nil,
+        cuantasFotos(h), h.nota,
       ].compactMap { $0 }
       if let nota = h.nota, nota != antes?.texto("nota") {
         return a("\(yo.nombre) anotó algo de \(nombre)", ([h.titulo] + detalle).joined(separator: " · "))

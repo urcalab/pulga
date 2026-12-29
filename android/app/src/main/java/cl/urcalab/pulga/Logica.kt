@@ -206,8 +206,13 @@ fun leerKilos(texto: String): Double? =
 
 fun Hogar.detalle(h: Hecho) = listOfNotNull(
     h.inicio.hora(), persona(h.persona)?.nombre ?: "Alguien", h.duracion?.let(::duracionTexto),
-    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, h.nota,
+    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, cuantasFotos(h), h.nota,
 ).joinToString(" · ")
+
+fun Hogar.cuantasFotos(h: Hecho): String? {
+    val n = if (h.clase == Clase.PASEO) fotosDe(h.id).size else 0
+    return if (n == 0) null else if (n == 1) "1 foto" else "$n fotos"
+}
 
 /** Un horario nuevo cuya hora ya pasó parte mañana: si no, aparecería atrasado al guardarlo. */
 fun primerDia(hora: String, ahora: Long): String =

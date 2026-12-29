@@ -35,6 +35,9 @@ class Pulga(
     val hogares = almacen.leerHogares()
     var conexion = Conexion.AL_DIA
         private set
+    /** El servidor no acepta más fotos de paseos. Las nuevas quedan en este teléfono. */
+    var fotosLlenas = false
+        private set
     /** Se muestra si el teléfono no pudo guardar, por ejemplo por falta de espacio. */
     var falla: String? = null
 
@@ -133,7 +136,9 @@ class Pulga(
         val h = hogar ?: return
         val e = h.enlace
         if (e != null && h.persona(id) != null) e.porSacar += id
-        h.borrar(id, ajustes.equipo, ahora())
+        // Un cuidador no puede borrar la foto que otro sumó a su paseo; lo hará un dueño.
+        h.fotosDe(id).filter(::puedeBorrar).forEach { quitar(it, h) }
+        h.fotos.find { it.id == id }?.let { quitar(it, h) } ?: h.borrar(id, ajustes.equipo, ahora())
         // Se deshizo antes de que saliera: no hay nada que contar.
         h.novedades = h.novedades.filter { it.id != "aviso-$id" }
         cambio(h)
@@ -152,6 +157,63 @@ class Pulga(
 
     fun puedeDeshacer(h: Hecho) = puedo(Tipo.HECHO) || (h.persona != null && h.persona == yo?.id)
 
+    // Fotos de paseos
+
+    fun puedeBorrar(f: FotoPaseo) = puedo(Tipo.FOTO_PASEO) || (f.persona != null && f.persona == yo?.id)
+
+    /** Suma fotos a un paseo que ya terminó. */
+    fun agregarFotos(jpgs: List<ByteArray>, hecho: Hecho) {
+        val h = hogar ?: return
+        val caben = maxOf(0, FotoPaseo.MAXIMAS - h.fotosDe(hecho.id).size)
+        guardarFotos(jpgs.take(caben), h.id).forEach { anotarFoto(it, hecho.id) }
+    }
+
+    /** Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app. */
+    fun agregarFotos(jpgs: List<ByteArray>) {
+        val p = paseo ?: return
+        val nuevas = guardarFotos(jpgs.take(maxOf(0, FotoPaseo.MAXIMAS - p.fotos.size)), p.hogar)
+        ajustes.paseo = p.copy(fotos = p.fotos + nuevas)
+        guardarAjustes()
+    }
+
+    fun quitarFotoDelPaseo(id: String) {
+        val p = paseo ?: return
+        ajustes.paseo = p.copy(fotos = p.fotos - id)
+        guardarAjustes()
+        almacen.borrarFoto(id, p.hogar)
+    }
+
+    private fun guardarFotos(jpgs: List<ByteArray>, hogar: String) = jpgs.mapNotNull { jpg ->
+        nuevoId().takeIf { id -> intentar { almacen.guardarFoto(jpg, id, hogar) } }
+    }
+
+    private fun anotarFoto(id: String, hecho: String) =
+        guardar(Tipo.FOTO_PASEO, datos("hecho" to hecho, "persona" to yo?.id), id)
+
+    private fun quitar(f: FotoPaseo, h: Hogar) {
+        h.borrar(f.id, ajustes.equipo, ahora())
+        // Aunque no haya alcanzado a subir: puede ir en camino.
+        h.enlace?.let { it.fotosPorBorrar += f.id }
+        almacen.borrarFoto(f.id, h.id)
+    }
+
+    /**
+     * La imagen, de este teléfono o del servidor. Usa la red. Nulo si no hay señal o si quien la sacó
+     * todavía no la sube.
+     */
+    fun foto(id: String): ByteArray? {
+        val h = servicios.enPrincipal { hogar } ?: return null
+        almacen.foto(id, h.id)?.let { return it }
+        val e = h.enlace?.takeIf { it.creada } ?: return null
+        val datos = try { red.bajar("manadas/${h.id}/fotos/$id", e.token) } catch (_: IOException) { null }
+        val jpg = Cifrado(e.clave, h.id).abrirFoto(datos ?: return null, id) ?: return null
+        servicios.enPrincipal {
+            // Si la borraron mientras bajaba, no se guarda.
+            if (h in hogares && h[id] != null) runCatching { almacen.guardarFoto(jpg, id, h.id, subida = true) }
+        }
+        return jpg
+    }
+
     // Paseo
 
     val paseo get() = ajustes.paseo?.takeIf { it.hogar == hogar?.id }
@@ -167,7 +229,10 @@ class Pulga(
 
     fun terminarPaseo(pipi: Boolean, popo: Boolean, nota: String?) {
         val p = paseo ?: return
-        // Primero se guarda y después se cierra: si algo falla, no se pierde.
+        // Primero se guarda y después se cierra: si algo falla, no se pierde. Las fotos van antes para
+        // que la novedad las cuente.
+        val id = nuevoId()
+        p.fotos.forEach { anotarFoto(it, id) }
         guardar(
             Tipo.HECHO,
             datos(
@@ -175,11 +240,16 @@ class Pulga(
                 "titulo" to (hogar!![p.rutina]?.texto("titulo") ?: "Paseo"), "rutina" to p.rutina,
                 "fecha" to p.inicio.dia().toString(), "inicio" to p.inicio, "fin" to ahora(),
                 "persona" to yo?.id, "pipi" to true.takeIf { pipi }, "popo" to true.takeIf { popo },
-                "nota" to nota))
-        descartarPaseo()
+                "nota" to nota), id)
+        cerrarPaseo()
     }
 
     fun descartarPaseo() {
+        ajustes.paseo?.let { p -> p.fotos.forEach { almacen.borrarFoto(it, p.hogar) } }
+        cerrarPaseo()
+    }
+
+    private fun cerrarPaseo() {
         ajustes.paseo = null
         guardarAjustes()
         servicios.paseoTermino()
@@ -266,7 +336,58 @@ class Pulga(
             }
             if (!r.json.optBoolean("mas") && !quedan) {
                 sacarPendientes(t.h, t.e, red)
-                return registrarDestino(t.h, t.e, red)
+                registrarDestino(t.h, t.e, red)
+                return sincronizarFotos(t.h, t.e, red)
+            }
+        }
+    }
+
+    /** Sube las fotos que faltan y borra del servidor las que se quitaron. */
+    private fun sincronizarFotos(h: Hogar, e: Enlace, red: Red) {
+        val porSubir = servicios.enPrincipal {
+            if (h !in hogares) return@enPrincipal emptyList()
+            val sueltas = if (yoEn(h)?.rol == Rol.DUENO) h.fotosSueltas else emptyList()
+            if (sueltas.isNotEmpty()) {
+                sueltas.forEach { quitar(it, h) }
+                cambio(h)
+                servicios.sincronizarPronto()
+            }
+            // Las que quitó otra persona salen también de este teléfono.
+            val vivas = h.fotos.map { it.id }.toSet()
+            val sirven = vivas + ajustes.paseo?.fotos.orEmpty()
+            almacen.fotosGuardadas(h.id).filter { it !in sirven }.forEach { almacen.borrarFoto(it, h.id) }
+            // Las del paseo en curso esperan a que termine.
+            almacen.fotosSinSubir(h.id).filter { it in vivas }
+        }
+        val cifrado = Cifrado(e.clave, h.id)
+        var llenas = false
+        for (id in porSubir) {
+            val jpg = almacen.foto(id, h.id) ?: continue
+            val r = red.subir("manadas/${h.id}/fotos/$id", e.token, cifrado.cerrarFoto(jpg, id))
+            // Muchas seguidas: el resto va en la próxima vuelta.
+            if (r.estado == 429) return
+            if (r.estado != 200 && r.estado != 413) throw IOException("${r.estado}")
+            llenas = r.estado == 413
+            if (llenas) break
+            servicios.enPrincipal {
+                // Si la quitaron mientras subía, ya está anotada para borrarse.
+                if (h in hogares && h[id] != null) {
+                    almacen.guardarFoto(jpg, id, h.id, subida = true)
+                    almacen.fotoSubida(id, h.id)
+                }
+            }
+        }
+        if (llenas != fotosLlenas) servicios.enPrincipal {
+            fotosLlenas = llenas
+            servicios.alCambiar()
+        }
+        while (true) {
+            val id = servicios.enPrincipal { e.fotosPorBorrar.firstOrNull() } ?: return
+            val r = red.pedir("DELETE", "manadas/${h.id}/fotos/$id", e.token, null)
+            if (r.estado != 200 && r.estado != 403) throw IOException("${r.estado}")
+            servicios.enPrincipal {
+                e.fotosPorBorrar -= id
+                if (h in hogares) cambio(h)
             }
         }
     }
@@ -417,9 +538,11 @@ class Pulga(
         servicios.alCambiar()
     }
 
-    private fun intentar(accion: () -> Unit) {
-        try { accion() } catch (_: IOException) {
-            falla = "No se pudo guardar el último cambio. Revisa si queda espacio en el teléfono."
-        }
+    private fun intentar(accion: () -> Unit) = try {
+        accion()
+        true
+    } catch (_: IOException) {
+        falla = "No se pudo guardar el último cambio. Revisa si queda espacio en el teléfono."
+        false
     }
 }

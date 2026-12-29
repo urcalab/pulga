@@ -148,6 +148,10 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
             Conexion.LLENO -> Icono.ALERTA to "No queda espacio para sincronizar. Borra fotos antiguas de la ficha."
         }
         poner(act.texto(act.conIcono(icono, texto), 14f, if (p.conexion == Conexion.LLENO) ROJO else GRIS), arriba = 8)
+        if (p.fotosLlenas) poner(act.texto(act.conIcono(
+            Icono.ALERTA,
+            "No caben más fotos de paseos. Las nuevas quedan solo en este teléfono hasta que borren algunas antiguas."),
+            14f, ROJO), arriba = 8)
     }
 
     seccion("Mascotas en este teléfono")

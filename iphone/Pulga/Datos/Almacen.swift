@@ -5,6 +5,8 @@ struct PaseoEnCurso: Equatable {
   let hogar: String
   let inicio: Date
   var rutina: String?
+  /// Las que se han sacado en el camino.
+  var fotos: [String] = []
 }
 
 /// Lo que es de este teléfono y nunca se comparte.
@@ -28,9 +30,19 @@ struct FichaEnviada: Equatable {
 /// Guarda todo en archivos JSON dentro de la carpeta privada de la app.
 struct Almacen {
   let carpeta: URL
+  /// Las fotos que ya están en el servidor. Si falta espacio, el teléfono las borra
+  /// y se vuelven a bajar.
+  let cache: URL
+
+  init(carpeta: URL, cache: URL? = nil) {
+    self.carpeta = carpeta
+    self.cache = cache ?? carpeta.appending(path: "cache")
+  }
 
   static var delTelefono: Almacen {
-    Almacen(carpeta: .applicationSupportDirectory.appending(path: "pulga"))
+    Almacen(
+      carpeta: .applicationSupportDirectory.appending(path: "pulga"),
+      cache: .cachesDirectory.appending(path: "pulga"))
   }
 
   private var archivoAjustes: URL { carpeta.appending(path: "ajustes.json") }
@@ -51,7 +63,9 @@ struct Almacen {
     if let p = json["paseo"] as? [String: Any], let hogar = p["hogar"] as? String,
       let inicio = p["inicio"] as? Int
     {
-      a.paseo = PaseoEnCurso(hogar: hogar, inicio: Date(ms: inicio), rutina: p["rutina"] as? String)
+      a.paseo = PaseoEnCurso(
+        hogar: hogar, inicio: Date(ms: inicio), rutina: p["rutina"] as? String,
+        fotos: p["fotos"] as? [String] ?? [])
     }
     return a
   }
@@ -63,7 +77,7 @@ struct Almacen {
     ]
     json["hogarActivo"] = a.hogarActivo
     if let p = a.paseo {
-      var paseo: [String: Any] = ["hogar": p.hogar, "inicio": p.inicio.ms]
+      var paseo: [String: Any] = ["hogar": p.hogar, "inicio": p.inicio.ms, "fotos": p.fotos]
       paseo["rutina"] = p.rutina
       json["paseo"] = paseo
     }
@@ -94,7 +108,43 @@ struct Almacen {
     try escribir(json, en: archivo(h.id))
   }
 
-  func borrarHogar(_ id: String) { try? FileManager.default.removeItem(at: archivo(id)) }
+  func borrarHogar(_ id: String) {
+    for f in [archivo(id), sinSubir(id), subidas(id)] { try? FileManager.default.removeItem(at: f) }
+  }
+
+  // MARK: Fotos de paseos
+
+  /// Lo que hay en esta carpeta es lo que falta subir.
+  private func sinSubir(_ hogar: String) -> URL { carpeta.appending(path: "fotos/\(hogar)") }
+  private func subidas(_ hogar: String) -> URL { cache.appending(path: "fotos/\(hogar)") }
+
+  func foto(_ id: String, de hogar: String) -> Data? {
+    (try? Data(contentsOf: sinSubir(hogar).appending(path: id)))
+      ?? (try? Data(contentsOf: subidas(hogar).appending(path: id)))
+  }
+
+  func guardarFoto(_ jpg: Data, _ id: String, de hogar: String, subida: Bool = false) throws {
+    let c = subida ? subidas(hogar) : sinSubir(hogar)
+    try FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
+    try jpg.write(to: c.appending(path: id), options: .atomic)
+  }
+
+  func fotoSubida(_ id: String, de hogar: String) {
+    try? FileManager.default.removeItem(at: sinSubir(hogar).appending(path: id))
+  }
+
+  func borrarFoto(_ id: String, de hogar: String) {
+    for c in [sinSubir(hogar), subidas(hogar)] {
+      try? FileManager.default.removeItem(at: c.appending(path: id))
+    }
+  }
+
+  func fotosSinSubir(_ hogar: String) -> [String] { nombres(sinSubir(hogar)) }
+  func fotosGuardadas(_ hogar: String) -> [String] { nombres(sinSubir(hogar)) + nombres(subidas(hogar)) }
+
+  private func nombres(_ c: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: c.path)) ?? []).sorted()
+  }
 
   /// Atómico: si el teléfono se apaga a la mitad, queda la versión anterior.
   private func escribir(_ json: [String: Any], en destino: URL) throws {

@@ -43,6 +43,141 @@ class TelefonosTest {
         assertTrue(e.message, texto in e.message)
     }
 
+    // Fotos de paseos
+
+    private val jpg = byteArrayOf(-1, -40, 1, 2, 3)
+    private val otra = byteArrayOf(9)
+
+    private fun pasear(p: Pulga, vararg fotos: ByteArray): Hecho {
+        p.empezarPaseo()
+        p.agregarFotos(fotos.toList())
+        ahora += 20 * MINUTO
+        p.terminarPaseo(pipi = false, popo = false, nota = null)
+        return p.hogar!!.hechos[0]
+    }
+    private fun Pulga.ids(h: Hecho) = hogar!!.fotosDe(h.id).map { it.id }
+
+    @Test fun lasFotosDelPaseoLleganCifradasALosDemas() {
+        manada()
+        salieron()
+        servidor.sinSenal = true
+        val paseo = pasear(cami, jpg, otra)
+        cami.sincronizar()
+        // Sin señal se ven igual en su teléfono.
+        val ids = cami.ids(paseo)
+        assertEquals(2, ids.size)
+        assertNotNull(cami.foto(ids[0]))
+        servidor.sinSenal = false
+        cami.sincronizar()
+        assertEquals(listOf("duenos: Cami paseó a Luna | 20 min · 2 fotos"), salieron())
+        assertEquals(ids.toSet(), servidor.fotos.keys.toSet())
+        assertTrue(servidor.fotos.values.none { it.second.contentEquals(jpg) || it.second.contentEquals(otra) })
+
+        leo.sincronizar()
+        assertEquals("07:00 · Cami · 20 min · 2 fotos", leo.hogar!!.detalle(leo.hogar!!.hechos[0]))
+        assertEquals(setOf(jpg.toList(), otra.toList()), ids.map { leo.foto(it)!!.toList() }.toSet())
+        // Ya vistas, no necesitan señal. La que no se abrió, sí.
+        servidor.sinSenal = true
+        assertNotNull(leo.foto(ids[0]))
+        assertNull(ema.foto(ids[0]))
+    }
+
+    @Test fun dosPersonasSumanFotosAlMismoPaseoSinPisarse() {
+        manada()
+        val paseo = pasear(leo)
+        leo.sincronizar()
+        ema.sincronizar()
+        leo.agregarFotos(listOf(jpg), paseo)
+        ema.agregarFotos(listOf(jpg), paseo)
+        leo.sincronizar()
+        ema.sincronizar()
+        leo.sincronizar()
+        assertEquals(2, leo.ids(paseo).size)
+        assertEquals(2, ema.ids(paseo).size)
+        // No más de las que caben.
+        leo.agregarFotos(List(20) { jpg }, paseo)
+        assertEquals(FotoPaseo.MAXIMAS, leo.ids(paseo).size)
+    }
+
+    @Test fun alBorrarUnaFotoOElPaseoSeBorraEnTodasPartes() {
+        manada()
+        val paseo = pasear(cami, jpg, jpg)
+        cami.sincronizar()
+        ema.sincronizar()
+        val ids = ema.ids(paseo)
+        ids.forEach { ema.foto(it) }
+        cami.borrar(ids[0])
+        cami.sincronizar()
+        ema.sincronizar()
+        assertEquals(setOf(ids[1]), servidor.fotos.keys.toSet())
+        assertNull(ema.foto(ids[0]))
+
+        // Ema sumó una al paseo de Cami: al desmarcarlo Cami no puede borrarla, y lo hace un dueño.
+        ema.agregarFotos(listOf(jpg), paseo)
+        ema.sincronizar()
+        cami.sincronizar()
+        assertEquals(2, cami.ids(paseo).size)
+        cami.borrar(paseo.id)
+        cami.sincronizar()
+        assertEquals(1, servidor.fotos.size)
+        leo.sincronizar()
+        assertEquals(0, servidor.fotos.size)
+        leo.sincronizar()
+        ema.sincronizar()
+        assertTrue(ema.hogar!!.fotos.isEmpty())
+    }
+
+    @Test fun unaFotoBorradaMientrasSubiaNoQuedaEnElServidor() {
+        manada()
+        val id = leo.ids(pasear(leo, jpg))[0]
+        servidor.alSubir = { leo.borrar(id) }
+        leo.sincronizar()
+        assertEquals(0, servidor.fotos.size)
+        assertNull(leo.foto(id))
+    }
+
+    @Test fun lasFotosNoSalenDelTelefonoSinManadaYSubenAlInvitar() {
+        leo.crearHogar(datos("nombre" to "Luna"), "Leo")
+        pasear(leo, jpg)
+        leo.sincronizar()
+        assertEquals(0, servidor.fotos.size)
+        sumar("Ema", Rol.DUENO, leo, ema)
+        assertEquals(1, servidor.fotos.size)
+    }
+
+    @Test fun elPaseoEnCursoGuardaSusFotosYDescartarloLasBorra() {
+        val c = carpeta()
+        telefono(c).run {
+            crearHogar(datos("nombre" to "Luna"), "Leo")
+            empezarPaseo()
+            agregarFotos(listOf(jpg, jpg))
+        }
+        // Se cerró la app a medio paseo.
+        val otro = telefono(c)
+        val guardadas = { Almacen(c).fotosGuardadas(otro.hogar!!.id) }
+        val ids = otro.paseo!!.fotos
+        assertEquals(2, ids.size)
+        otro.quitarFotoDelPaseo(ids[0])
+        assertEquals(listOf(ids[1]), guardadas())
+        otro.descartarPaseo()
+        assertTrue(guardadas().isEmpty())
+    }
+
+    @Test fun sinEspacioLasFotosEsperanYLoDemasSigue() {
+        manada()
+        servidor.sinEspacio = true
+        val paseo = pasear(leo, jpg)
+        leo.sincronizar()
+        assertTrue(leo.fotosLlenas)
+        assertEquals(Conexion.AL_DIA, leo.conexion)
+        ema.sincronizar()
+        assertEquals(paseo.id, ema.hogar!!.hechos[0].id)
+        servidor.sinEspacio = false
+        leo.sincronizar()
+        assertFalse(leo.fotosLlenas)
+        assertEquals(1, servidor.fotos.size)
+    }
+
     // Novedades
 
     /** Lo que salió hacia los demás, como lo lee uno de sus teléfonos. */

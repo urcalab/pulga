@@ -187,27 +187,12 @@ private struct Ficha: View {
 private struct VerFoto: View {
   let jpg: String?
   @Environment(\.dismiss) private var cerrar
-  @State private var escala = 1.0
-  @GestureState private var pellizco = 1.0
 
   var body: some View {
     NavigationStack {
-      GeometryReader { caja in
-        ScrollView([.horizontal, .vertical]) {
-          if let foto = imagen(jpg) {
-            Image(uiImage: foto).resizable().scaledToFit()
-              .frame(width: caja.size.width * max(1, escala * pellizco))
-              .frame(minHeight: caja.size.height)
-          }
-        }
-        .gesture(
-          MagnifyGesture().updating($pellizco) { v, e, _ in e = v.magnification }
-            .onEnded { escala = min(6, max(1, escala * $0.magnification)) }
-        )
-        .onTapGesture(count: 2) { withAnimation { escala = escala > 1 ? 1 : 2.5 } }
-      }
-      .navigationTitle("Foto").navigationBarTitleDisplayMode(.inline)
-      .toolbar { Button("Listo") { cerrar() } }
+      Group { if let foto = imagen(jpg) { Ampliable(foto: foto) } }
+        .navigationTitle("Foto").navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Listo") { cerrar() } }
     }
   }
 }

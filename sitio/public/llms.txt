@@ -1,6 +1,6 @@
 # Pulga
 
-> App para cuidar a una mascota entre varias personas: comidas, paseos, remedios, vacunas, peso y emergencias. Gratis, sin cuentas y funciona sin conexión. Muy pronto en iPhone y Android.
+> App para cuidar a una mascota entre varias personas: comidas, paseos, remedios, vacunas, peso y emergencias. Gratis, sin cuentas y funciona sin conexión. En [Google Play](https://play.google.com/store/apps/details?id=cl.urcalab.pulga) y muy pronto en iPhone.
 
 - Cada persona de la manada tiene los datos en su teléfono y recibe un aviso cuando otra marca algo.
 - Hay tres roles: dueños, quien la cuida y veterinaria. Se invita con un código QR.

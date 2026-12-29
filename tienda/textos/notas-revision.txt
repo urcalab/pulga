@@ -6,8 +6,9 @@ How to try it:
 1. On the first screen, tap "Agregar a mi mascota", enter any pet name and your name, and tap "Listo".
 2. Tap a meal or a walk to mark it as done.
 3. In "Salud" you can add vaccines, deworming, check-ups and weight.
-4. In "Manada" you can invite another person with a QR code. On a second device with Pulga installed, point the iPhone Camera app at the code. This step is optional.
+4. In "Manada" you can invite another person with a QR code. On a second device with Pulga installed, tap "Me invitaron" and then "Escanear código QR", or point the iPhone Camera app at the code. This step is optional.
+5. Tap "Salir a pasear" to start a walk and add photos to it.
 
-The camera is used only to take pictures of the pet or its vaccine card. Notifications are used for routine reminders and to tell the others when someone marks something.
+The camera is used only to take pictures of the pet, its walks or its vaccine card, and to scan an invitation's QR code. Walk photos are end-to-end encrypted and only the invited people can see them. Notifications are used for routine reminders and to tell the others when someone marks something.
 
 The switch "Compartir su ficha sin nombres" controls whether our server receives pet data without names (species, breed, weight, vaccines). It is explained on screen before finishing setup and can be turned off at any time in "Manada".

@@ -84,6 +84,8 @@ struct Fila<Inicio: View, Final: View>: View {
   let titulo: String
   var detalle: String?
   var alerta = false
+  /// Lo que hace tocar la fila, sin contar lo del final.
+  var tocar: (() -> Void)?
   @ViewBuilder var inicio: Inicio
   @ViewBuilder var final: Final
   @Environment(\.dynamicTypeSize) private var letra
@@ -94,16 +96,10 @@ struct Fila<Inicio: View, Final: View>: View {
       letra.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
     caja {
-      HStack(spacing: 14) {
-        inicio.frame(minWidth: 28).foregroundStyle(alerta ? Color.rojo : .tinta)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(titulo).font(.headline)
-          if let detalle, !detalle.isEmpty {
-            Text(detalle).font(.subheadline).foregroundStyle(alerta ? Color.rojo : .gris)
-              .fixedSize(horizontal: false, vertical: true)
-          }
-        }
-        Spacer(minLength: 0)
+      if let tocar {
+        Button(action: tocar) { centro }.buttonStyle(.plain)
+      } else {
+        centro
       }
       final
     }
@@ -112,15 +108,31 @@ struct Fila<Inicio: View, Final: View>: View {
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     .listRowSeparator(.hidden, edges: .top)
   }
+
+  private var centro: some View {
+    HStack(spacing: 14) {
+      inicio.frame(minWidth: 28).foregroundStyle(alerta ? Color.rojo : .tinta)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(titulo).font(.headline)
+        if let detalle, !detalle.isEmpty {
+          Text(detalle).font(.subheadline).foregroundStyle(alerta ? Color.rojo : .gris)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
 }
 
 extension Fila where Inicio == Image {
   init(
     _ titulo: String, _ detalle: String? = nil, icono: String, alerta: Bool = false,
-    @ViewBuilder final: () -> Final = { EmptyView() }
+    tocar: (() -> Void)? = nil, @ViewBuilder final: () -> Final = { EmptyView() }
   ) {
     self.init(
-      titulo: titulo, detalle: detalle, alerta: alerta, inicio: { Image(systemName: icono) },
+      titulo: titulo, detalle: detalle, alerta: alerta, tocar: tocar, inicio: { Image(systemName: icono) },
       final: final)
   }
 }
@@ -176,18 +188,22 @@ struct Vacio: View {
   }
 }
 
+/// El último botón de un formulario, que antes de borrar pregunta.
+struct Borrado {
+  let boton: String
+  let titulo: String
+  let texto: String
+  let accion: () -> Void
+}
+
 /// Formulario: el título, los campos y un solo botón para guardar.
 struct Editor<Contenido: View>: View {
-  struct Borrado {
-    let boton: String
-    let titulo: String
-    let texto: String
-    let accion: () -> Void
-  }
-
   let titulo: String
-  var boton = "Guardar"
+  /// Sin botón cuando solo se puede mirar.
+  var boton: String? = "Guardar"
   let listo: Bool
+  /// Si hay algo que perder al cerrar.
+  var cambio = true
   var borrado: Borrado?
   let guardar: () -> Void
   @ViewBuilder let contenido: Contenido
@@ -220,18 +236,22 @@ struct Editor<Contenido: View>: View {
       .navigationTitle(titulo)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button(boton) {
-            guardar()
-            cerrar()
+        ToolbarItem(placement: .cancellationAction) {
+          Button(cambio ? "Cancelar" : "Cerrar") { cerrar() }
+        }
+        if let boton {
+          ToolbarItem(placement: .confirmationAction) {
+            Button(boton) {
+              guardar()
+              cerrar()
+            }
+            .disabled(!listo)
           }
-          .disabled(!listo)
         }
       }
     }
     // Un gesto sin querer no puede perder lo escrito.
-    .interactiveDismissDisabled()
+    .interactiveDismissDisabled(cambio)
   }
 }
 

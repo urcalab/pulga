@@ -10,7 +10,8 @@ private var calendario: Calendar {
 }
 
 extension Date {
-  var ms: Int { Int((timeIntervalSince1970 * 1000).rounded(.down)) }
+  /// Al más cercano: hacia abajo, leer y volver a escribir la misma hora podía restarle uno.
+  var ms: Int { Int((timeIntervalSince1970 * 1000).rounded()) }
   init(ms: Int) { self.init(timeIntervalSince1970: Double(ms) / 1000) }
 
   var iso: String {

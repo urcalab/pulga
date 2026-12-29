@@ -140,6 +140,43 @@ struct Hecho: Vista {
   var duracion: TimeInterval? { fin?.timeIntervalSince(inicio) }
 }
 
+/// Lo que se dice al marcar algo, y que después se puede corregir.
+struct Detalles: Equatable {
+  var clase: Clase
+  var inicio: Date
+  /// Solo en los paseos. Nil si no se sabe.
+  var duracion: TimeInterval?
+  var persona: String?
+  var pipi = false
+  var popo = false
+  var nota = ""
+
+  /// Escribir los mismos minutos no pierde los segundos.
+  var minutos: Int? {
+    get { duracion.map { Int(($0 / 60).rounded()) } }
+    set { if newValue != minutos { duracion = newValue.map { Double($0 * 60) } } }
+  }
+
+  var datos: Datos {
+    let paseo = clase == .paseo
+    return [
+      "clase": .texto(clase.rawValue), "inicio": .entero(inicio.ms),
+      "fin": duracion.flatMap { paseo && $0 > 0 ? .entero(inicio.addingTimeInterval($0).ms) : nil }
+        ?? .nulo,
+      "persona": Valor(persona), "pipi": paseo && pipi ? true : .nulo,
+      "popo": paseo && popo ? true : .nulo, "nota": Valor(nota.oNada),
+    ]
+  }
+}
+
+extension Detalles {
+  init(_ h: Hecho) {
+    self.init(
+      clase: h.clase, inicio: h.inicio, duracion: h.duracion, persona: h.persona, pipi: h.pipi,
+      popo: h.popo, nota: h.nota ?? "")
+  }
+}
+
 /// Una tarea que ese día no iba. El horario sigue igual los demás días. Su id sale
 /// de los dos datos: así dos teléfonos no la quitan dos veces.
 struct Quitada: Vista {

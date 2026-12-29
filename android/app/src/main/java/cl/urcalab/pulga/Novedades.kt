@@ -46,7 +46,8 @@ fun Hogar.novedad(r: Registro, antes: Registro?, yo: Persona, ahora: Long): Nove
                     a("${yo.nombre} anotó algo de $nombre", (listOf(h.titulo) + detalle).joinToString(" · "))
                 antes != null -> null
                 h.clase == Clase.PASEO ->
-                    a("${yo.nombre} paseó a $nombre", detalle.ifEmpty { listOf(h.titulo) }.joinToString(" · "))
+                    // Puede haberlo marcado otra persona por quien salió.
+                    a("${persona(h.persona)?.nombre ?: yo.nombre} paseó a $nombre", detalle.ifEmpty { listOf(h.titulo) }.joinToString(" · "))
                 else -> a("${h.titulo} de $nombre", "${yo.nombre} lo marcó a las ${h.inicio.hora()}.")
             }
         }

@@ -101,12 +101,14 @@ private struct Contacto: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Fila(titulo, detalle, icono: destacado ? "cross.case.fill" : "phone.fill", alerta: false) {
-        if let editar {
-          Button("Editar \(titulo)", systemImage: "pencil", action: editar)
-            .labelStyle(.iconOnly).buttonStyle(.borderless).frame(width: 44, height: 44)
-        }
-      }
+      Fila(
+        titulo, detalle, icono: destacado ? "cross.case.fill" : "phone.fill",
+        final: {
+          if let editar {
+            Button("Editar \(titulo)", systemImage: "pencil", action: editar)
+              .labelStyle(.iconOnly).buttonStyle(.borderless).frame(width: 44, height: 44)
+          }
+        })
       if let telefono {
         Button { llamar(telefono) } label: {
           Label("Llamar al \(telefono)", systemImage: "phone.fill").frame(maxWidth: .infinity)

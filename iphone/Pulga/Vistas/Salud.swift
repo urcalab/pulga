@@ -270,7 +270,7 @@ private struct EditorSalud: View {
     ) {
       Section {
         Picker("Tipo", selection: $clase) {
-          ForEach(ClaseSalud.allCases, id: \.self) { Label($0.nombre, systemImage: $0.icono) }
+          ForEach(ClaseSalud.allCases, id: \.self) { Text($0.nombre) }
         }
         TextField("Nombre", text: $titulo)
         if titulo.isEmpty { Sugerencias(Catalogo.salud(clase)) { titulo = $0 } }

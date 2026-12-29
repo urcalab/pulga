@@ -33,6 +33,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import kotlin.math.abs
 
 const val TINTA = 0xFF12131A.toInt()
 const val NARANJO = 0xFFEA9230.toInt()
@@ -174,17 +175,55 @@ fun Context.botonIcono(i: Icono, nombre: String, color: Int = ACENTO, tocar: () 
         setOnClickListener { tocar() }
     }
 
+/** Algo que se mueve de lado con el dedo. Si el gesto va hacia abajo, es de la lista. */
+abstract class DeLado(c: Context) : FrameLayout(c) {
+    private val minimo = ViewConfiguration.get(c).scaledTouchSlop
+    private var x = 0f
+    private var y = 0f
+    private var arrastra = false
+
+    protected abstract fun puede(dx: Float): Boolean
+    protected abstract fun mover(dx: Float)
+    /** Con cero si el sistema cortó el gesto. */
+    protected abstract fun soltar(dx: Float)
+
+    private fun seguir(e: MotionEvent): Boolean {
+        val dx = e.x - x
+        if (!arrastra && e.pointerCount == 1 && puede(dx) &&
+            abs(dx) > minimo && abs(dx) > 2 * abs(e.y - y)
+        ) {
+            arrastra = true
+            x += if (dx < 0) -minimo else minimo
+            parent.requestDisallowInterceptTouchEvent(true)
+        }
+        if (arrastra) mover(e.x - x)
+        return arrastra
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { x = e.x; y = e.y; arrastra = false }
+        return e.actionMasked == MotionEvent.ACTION_MOVE && seguir(e)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val termina = e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL
+        if (e.actionMasked == MotionEvent.ACTION_MOVE) seguir(e)
+        if (termina && arrastra) {
+            arrastra = false
+            soltar(if (e.actionMasked == MotionEvent.ACTION_UP) e.x - x else 0f)
+        }
+        return true
+    }
+}
+
 /**
  * Una fila que se desliza a la izquierda. Si la acción pregunta antes, la fila [vuelve] a su lugar.
  * TalkBack ofrece lo mismo como acción del botón de la fila, ver [comoBoton].
  */
 class Deslizable(
     c: Context, private val fila: View, nombre: String, private val vuelve: Boolean, private val accion: () -> Unit,
-) : FrameLayout(c) {
-    private val minimo = ViewConfiguration.get(c).scaledTouchSlop
-    private var x = 0f
-    private var y = 0f
-    private var arrastra = false
+) : DeLado(c) {
     private val fondo = c.texto(c.conIcono(Icono.BORRAR, nombre), 16f, Color.WHITE, NEGRITA).apply {
         setBackgroundColor(ROJO)
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -199,40 +238,47 @@ class Deslizable(
         addView(fila, LayoutParams(LLENO, JUSTO))
     }
 
-    private fun mover(e: MotionEvent): Boolean {
-        val (dx, dy) = e.x - x to e.y - y
-        // Tiene que ir claramente de lado: hacia abajo es la lista la que se mueve.
-        if (!arrastra && dx < -minimo && -dx > 2 * kotlin.math.abs(dy)) {
-            arrastra = true
-            parent.requestDisallowInterceptTouchEvent(true)
-            fondo.visibility = VISIBLE
-        }
-        if (arrastra) fila.translationX = minOf(0f, dx + minimo)
-        return arrastra
+    override fun puede(dx: Float) = dx < 0
+
+    override fun mover(dx: Float) {
+        fondo.visibility = VISIBLE
+        fila.translationX = minOf(0f, dx)
     }
 
-    private fun soltar(hacer: Boolean) {
-        if (!arrastra) return
-        arrastra = false
+    override fun soltar(dx: Float) {
+        val hacer = -dx > width * 0.3f
         fila.animate().translationX(if (hacer && !vuelve) -width.toFloat() else 0f).setDuration(160).withEndAction {
             if (fila.translationX == 0f) fondo.visibility = INVISIBLE
             if (hacer) accion()
         }
     }
+}
 
-    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) { x = e.x; y = e.y; arrastra = false }
-        return e.actionMasked == MotionEvent.ACTION_MOVE && mover(e)
+/** Muestra una foto en [cuadro]; hacia los lados están las demás, si [hay]. */
+class PasaFotos(c: Context, private val hay: (Int) -> Boolean, private val pasar: (Int) -> Unit) : DeLado(c) {
+    val cuadro = FrameLayout(c)
+
+    init {
+        addView(cuadro, LayoutParams(LLENO, LLENO))
     }
 
-    @android.annotation.SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_MOVE -> mover(e)
-            MotionEvent.ACTION_UP -> soltar(-fila.translationX > width * 0.3f)
-            MotionEvent.ACTION_CANCEL -> soltar(false)
+    private fun hacia(dx: Float) = if (dx < 0) 1 else -1
+    override fun puede(dx: Float) = true
+
+    /** En la última apenas se mueve, para que se note que no hay más. */
+    override fun mover(dx: Float) { cuadro.translationX = if (hay(hacia(dx))) dx else dx / 4 }
+
+    override fun soltar(dx: Float) {
+        val lado = hacia(dx)
+        if (abs(dx) < context.dp(60) || !hay(lado)) {
+            cuadro.animate().translationX(0f).setDuration(160)
+            return
         }
-        return true
+        cuadro.animate().translationX(-lado * width.toFloat()).setDuration(130).withEndAction {
+            pasar(lado)
+            cuadro.translationX = lado * width.toFloat()
+            cuadro.animate().translationX(0f).setDuration(160).withEndAction(null)
+        }
     }
 }
 
@@ -375,6 +421,7 @@ fun Activity.avisar(titulo: String, texto: String, boton: String = "Entendido", 
 /** Página completa que se abre encima, con su barra de arriba. */
 open class Hoja(val act: MainActivity, titulo: String, cerrar: String, final: View? = null) :
     Dialog(act, R.style.Pulga_Hoja) {
+    val titulo = act.titulo(titulo, 18f).apply { gravity = Gravity.CENTER }
     val cuerpo = act.columna { setPadding(act.dp(20), act.dp(4), act.dp(20), act.dp(32)) }
     /** Se llama cada vez que cambian los datos. */
     var pintar: (() -> Unit)? = null
@@ -386,7 +433,7 @@ open class Hoja(val act: MainActivity, titulo: String, cerrar: String, final: Vi
             poner(act.fila {
                 margen(8, 4)
                 poner(act.enlace(cerrar) { salir() })
-                poner(act.titulo(titulo, 18f).apply { gravity = Gravity.CENTER }, 0, peso = 1f)
+                poner(this@Hoja.titulo, 0, peso = 1f)
                 poner(final ?: act.enlace(cerrar) {}.apply { visibility = View.INVISIBLE })
             })
             linea()
@@ -487,7 +534,7 @@ fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, ca
     }
 
 /** Las primeras fotos, para la lista del día. No se desplaza: ahí el gesto es de la fila. */
-fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>, verTodas: () -> Unit) {
+fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>) {
     val caben = 4
     // Bajo el texto, no bajo el ícono.
     poner(act.fila {
@@ -497,7 +544,6 @@ fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>, verTodas: ()
             val foto = act.fotoDeHecho(id, 60)
             val v = if (i < caben - 1 || resto < 2) foto.apply {
                 contentDescription = "Foto ${i + 1} de ${ids.size}"
-                setOnClickListener { verFoto(act, id, false) {} }
             } else FrameLayout(act).apply {
                 addView(foto, LLENO, LLENO)
                 addView(act.texto("+$resto", 17f, Color.WHITE, NEGRITA).apply {
@@ -505,8 +551,8 @@ fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>, verTodas: ()
                     background = act.forma(0x80000000.toInt(), 14)
                 }, LLENO, LLENO)
                 contentDescription = "Ver las ${ids.size} fotos"
-                setOnClickListener { verTodas() }
             }
+            v.setOnClickListener { verFotos(act, ids, id) }
             poner(v, 60, 60, antes = if (i == 0) 0 else 8)
         }
     })
@@ -520,37 +566,66 @@ fun LinearLayout.tiraFotos(
     ids.forEachIndexed { i, id ->
         poner(act.fotoDeHecho(id, LADO_TIRA).apply {
             contentDescription = "Foto ${i + 1} de ${ids.size}"
-            setOnClickListener { verFoto(act, id, sePuedeQuitar(id), quitar) }
+            setOnClickListener { verFotos(act, ids, id, sePuedeQuitar, quitar) }
         }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
     }
 }
 
-private fun verFoto(act: MainActivity, id: String, sePuedeQuitar: Boolean, quitar: (String) -> Unit) {
+/** Una foto completa; hacia los lados están las demás. */
+private fun verFotos(
+    act: MainActivity, todas: List<String>, primera: String,
+    sePuedeQuitar: (String) -> Boolean = { false }, quitar: (String) -> Unit = {},
+) {
+    val ids = todas.toMutableList()
+    var i = ids.indexOf(primera)
     lateinit var hoja: Hoja
-    val borrar = if (!sePuedeQuitar) null else act.enlace("Borrar", ROJO) {
+    lateinit var mostrar: () -> Unit
+    val borrar = act.enlace("Borrar", ROJO) {
         act.preguntar("¿Borrar la foto?", "No se puede recuperar.", "Borrar") {
-            quitar(id)
-            hoja.dismiss()
+            quitar(ids.removeAt(i))
+            // Queda a la vista la que sigue, o la anterior si era la última.
+            i = minOf(i, ids.size - 1)
+            if (ids.isEmpty()) hoja.dismiss() else mostrar()
         }
     }
     hoja = Hoja(act, "Foto", "Listo", borrar)
-    val espera = hoja.cuerpo.poner(act.texto("Cargando…", color = GRIS), arriba = 24)
-    act.telefono.foto(id, null) { b ->
-        if (b == null) {
-            espera.text = "Todavía no llega. Revisa la conexión, o espera a que suba desde el otro teléfono."
-        } else {
-            hoja.cuerpo.removeAllViews()
-            hoja.cuerpo.ampliable(act, b)
+    val fotos = PasaFotos(act, { i + it in ids.indices }) { i += it; mostrar() }
+    hoja.cuerpo.llenar(act, fotos)
+    mostrar = {
+        val id = ids[i]
+        if (ids.size > 1) hoja.titulo.text = "${i + 1} de ${ids.size}" else hoja.titulo.text = "Foto"
+        borrar.visibility = if (sePuedeQuitar(id)) View.VISIBLE else View.INVISIBLE
+        val espera = act.texto("Cargando…", color = GRIS).apply {
+            gravity = Gravity.CENTER
+            margen(32)
+            // Si ya está en el teléfono aparece al tiro: que no parpadee.
+            alpha = 0f
+            animate().alpha(1f).startDelay = 400
+        }
+        fotos.cuadro.removeAllViews()
+        fotos.cuadro.addView(espera, LLENO, LLENO)
+        act.telefono.foto(id, null) { b ->
+            when {
+                // Mientras bajaba se pasó a otra.
+                ids.getOrNull(i) != id -> {}
+                b == null -> espera.text =
+                    "Todavía no llega. Revisa la conexión, o espera a que suba desde el otro teléfono."
+                else -> {
+                    fotos.cuadro.removeAllViews()
+                    fotos.cuadro.addView(FotoAmpliable(act, b, "Foto ${i + 1} de ${ids.size}"), LLENO, LLENO)
+                }
+            }
         }
     }
+    mostrar()
     hoja.abrir()
 }
 
-/** Se agranda con dos dedos y se mueve con uno. Ocupa toda la hoja. */
-fun LinearLayout.ampliable(act: MainActivity, b: Bitmap) {
+/** Ocupa toda la hoja. */
+fun LinearLayout.llenar(act: MainActivity, v: View) {
     setPadding(0, 0, 0, 0)
     val m = act.resources.displayMetrics
-    poner(FotoAmpliable(act, b), alto = (m.heightPixels / m.density * 0.8f).toInt())
+    poner(v, alto = (m.heightPixels / m.density * 0.8f).toInt())
 }
 
 fun qr(texto: String): Bitmap {

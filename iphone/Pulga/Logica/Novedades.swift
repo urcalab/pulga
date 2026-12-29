@@ -62,7 +62,10 @@ extension Hogar {
       }
       guard antes == nil else { return nil }
       return h.clase == .paseo
-        ? a("\(yo.nombre) paseó a \(nombre)", detalle.isEmpty ? h.titulo : detalle.joined(separator: " · "))
+        // Puede haberlo marcado otra persona por quien salió.
+        ? a(
+          "\(persona(h.persona)?.nombre ?? yo.nombre) paseó a \(nombre)",
+          detalle.isEmpty ? h.titulo : detalle.joined(separator: " · "))
         : a("\(h.titulo) de \(nombre)", "\(yo.nombre) lo marcó a las \(h.inicio.hora).")
     case Tipo.salud where antes == nil:
       let s = Salud(r: r)

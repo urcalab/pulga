@@ -1,6 +1,8 @@
 package cl.urcalab.pulga
 
 import android.os.SystemClock
+import android.text.InputFilter
+import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -115,24 +117,15 @@ private fun borrar(act: MainActivity, nombre: String, e: Hecho): Pair<String, ()
     }
 }
 
-private fun LinearLayout.camara(act: MainActivity, h: Hogar, e: Hecho) {
-    val quedan = FotoHecho.MAXIMAS - h.fotosDe(e.id).size
-    if (quedan > 0 && act.pulga.yo?.rol != Rol.VETERINARIA) poner(
-        act.botonIcono(Icono.CAMARA, "Agregar fotos a ${e.titulo}") {
-            act.sumarFotos(quedan, e.id) { act.pulga.agregarFotos(it, e) }
-        })
-}
-
 private fun LinearLayout.muestra(act: MainActivity, h: Hogar, hechos: List<Hecho>) {
     val ids = hechos.flatMap { h.fotosDe(it.id) }.map { it.id }
-    if (ids.isNotEmpty()) muestraFotos(act, ids) { verHecho(act, hechos.last()) }
+    if (ids.isNotEmpty()) muestraFotos(act, ids)
 }
 
 private fun LinearLayout.extra(act: MainActivity, h: Hogar, e: Hecho) {
     val otra = borrar(act, "Borrar", e)
     deslizable(act, otra, vuelve = true) {
-        renglon(e.titulo, h.detalle(e), act.icono(e.clase.icono), tocar = { verHecho(act, e) }) {
-            camara(act, h, e)
+        renglon(e.titulo, h.detalle(e), act.icono(e.clase.icono), tocar = { abrirHecho(act, e) }) {
             poner(act.icono(Icono.ADELANTE, 24f, GRIS), 48)
         }.getChildAt(0).comoBoton(otra)
         muestra(act, h, listOf(e))
@@ -180,29 +173,28 @@ private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
     deslizable(act, otra, vuelve = hecha) {
         renglon(t.rutina.titulo, detalle, act.icono(
             t.rutina.clase.icono, color = if (t.estado == EstadoTarea.ATRASADO) ROJO else TINTA),
-            alerta = t.estado == EstadoTarea.ATRASADO
+            alerta = t.estado == EstadoTarea.ATRASADO, tocar = { abrir(act, h, t) }
         ) {
-            if (ultimo != null) camara(act, h, ultimo)
             if (t.rutina.clase == Clase.PASEO && !hecha && act.atras == 0 && p.ajustes.paseo == null) {
                 poner(act.botonIcono(Icono.EMPEZAR, "Empezar ${t.rutina.titulo}") { p.empezarPaseo(t.rutina) })
             }
             poner(act.fila {
                 gravity = Gravity.CENTER
                 contentDescription = if (hecha) "${t.rutina.titulo}, listo" else "Marcar ${t.rutina.titulo}"
-                comoBoton(otra)
+                comoBoton(null)
                 poner((if (hecha) act.icono(Icono.LISTO, 20f) else View(act)).apply {
                     background =
                         if (hecha) act.forma(NARANJO, 17) else act.forma(0xFFFFFFFF.toInt(), 17, GRIS)
                 }, 34, 34)
                 setOnClickListener {
-                    if (ultimo != null) return@setOnClickListener verHecho(act, ultimo)
+                    if (hecha) return@setOnClickListener abrir(act, h, t)
                     it.performHapticFeedback(
                         if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
                         else HapticFeedbackConstants.VIRTUAL_KEY)
                     p.marcar(t)
                 }
             }, 48, 48)
-        }
+        }.getChildAt(0).comoBoton(otra)
         muestra(act, h, t.hechos)
         if (t.repetida) {
             val n = t.hechos.size
@@ -214,34 +206,103 @@ private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
     }
 }
 
+private fun abrir(act: MainActivity, h: Hogar, t: Tarea) {
+    if (t.hechos.size > 1) android.app.AlertDialog.Builder(act).setTitle("¿Cuál quieres ver?")
+        .setItems(t.hechos.map(h::detalle).toTypedArray()) { _, i -> abrirHecho(act, t.hechos[i]) }
+        .show()
+    else if (t.hechos.isEmpty()) editarHecho(act, null, t) else abrirHecho(act, t.hechos[0])
+}
+
+private fun abrirHecho(act: MainActivity, e: Hecho) =
+    if (act.pulga.puedeDeshacer(e)) editarHecho(act, e, null) else verHecho(act, e)
+
+/** Lo que anotó otra persona, para quien no puede cambiarlo. */
 private fun verHecho(act: MainActivity, e: Hecho) {
-    val p = act.pulga
     Hoja(act, e.titulo, "Listo").apply {
-        pintar = {
-            cuerpo.removeAllViews()
-            val h = p.hogar
-            // Lo desmarcó otra persona mientras se miraba.
-            if (h?.get(e.id) == null) dismiss()
-            else {
-                val fotos = h.fotosDe(e.id)
-                // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
-                val agrega = p.yo?.rol != Rol.VETERINARIA
-                cuerpo.poner(act.texto(h.detalle(e)), arriba = 12)
-                if (agrega || fotos.isNotEmpty()) cuerpo.tiraFotos(
-                    act, fotos.map { it.id }, if (agrega) { jpgs -> p.agregarFotos(jpgs, e) } else null,
-                    { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar, e.id)
-                val verbo = if (e.rutina == null) "Borrar" else "Desmarcar"
-                if (p.puedeDeshacer(e)) cuerpo.poner(act.secundario(verbo) {
-                    val borrar = { dismiss(); p.borrar(e.id) }
-                    if (fotos.isEmpty()) borrar()
-                    else act.preguntar("¿$verbo «${e.titulo}»?", "También se borran sus fotos.", verbo, borrar)
-                }, arriba = 24)
-                else cuerpo.poner(act.texto(
-                    "Solo un dueño puede desmarcar lo que anotó otra persona.", color = GRIS), arriba = 24)
-            }
-        }
+        cuerpo.poner(act.texto(act.pulga.hogar!!.detalle(e)), arriba = 12)
+        cuerpo.poner(act.texto("Solo un dueño puede cambiar lo que anotó otra persona.", 14f, GRIS), arriba = 6)
+        fotosDe(e)
         abrir()
     }
+}
+
+/** Las fotos de algo ya marcado. Se guardan al tiro, sin esperar el botón. */
+private fun Hoja.fotosDe(e: Hecho) {
+    val p = act.pulga
+    val tira = cuerpo.poner(act.columna {}, arriba = 12)
+    // Solo la tira se redibuja: lo escrito arriba queda igual.
+    pintar = {
+        tira.removeAllViews()
+        val h = p.hogar
+        // Lo desmarcó otra persona mientras se miraba.
+        if (h?.get(e.id) == null) dismiss()
+        else {
+            val fotos = h.fotosDe(e.id)
+            // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
+            val agrega = p.yo?.rol != Rol.VETERINARIA
+            if (agrega || fotos.isNotEmpty()) tira.tiraFotos(
+                act, fotos.map { it.id }, if (agrega) { jpgs -> p.agregarFotos(jpgs, e) } else null,
+                { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar, e.id)
+        }
+    }
+}
+
+/** Con qué se marcó algo, para corregirlo. Si la tarea sigue sin marcar, para marcarla con sus datos. */
+private fun editarHecho(act: MainActivity, e: Hecho?, t: Tarea?) {
+    val p = act.pulga
+    val titulo = e?.titulo ?: t!!.rutina.titulo
+    val antes = if (e != null) Detalles(e) else p.detalles(t!!)
+    var d = antes
+    val nuevas = ArrayList<ByteArray>()
+    Editor(act, titulo, if (e == null) "Marcar" else "Guardar", { e == null || d != antes }, {
+        if (e != null) p.corregir(e, d) else p.marcar(t!!, d, nuevas)
+    }).apply {
+        val soloPaseo = ArrayList<(Boolean) -> Unit>()
+        // El tipo de una tarea lo da su horario.
+        if (e != null && e.rutina == null) elegir("Qué fue", Clase.entries.map { it.nombre to it }, d.clase) { c ->
+            d = d.copy(clase = c)
+            soloPaseo.forEach { it(c == Clase.PASEO) }
+        }
+        hora("Hora", d.inicio.hora()) { d = d.conHora(it) }
+        // A quien cuida no se le aceptan cambios en lo que hicieron los demás.
+        if (p.puedo(Tipo.HECHO)) {
+            val personas = p.hogar?.personas.orEmpty()
+                .filter { it.rol != Rol.VETERINARIA || it.id == d.persona }.map { it.nombre to it.id as String? }
+            elegir(
+                "Quién", if (personas.any { it.second == d.persona }) personas else personas + ("Alguien" to d.persona),
+                d.persona) { d = d.copy(persona = it) }
+        }
+        soloPaseo += juntos {
+            interruptor("Hizo pipí", d.pipi) { d = d.copy(pipi = it) }
+            interruptor("Hizo popó", d.popo) { d = d.copy(popo = it) }
+            campo("Minutos", d.minutos?.toString(), InputType.TYPE_CLASS_NUMBER) { d = d.conMinutos(it.toIntOrNull()) }
+                .apply {
+                    hint = "Sin anotar"
+                    filters = arrayOf(InputFilter.LengthFilter(3))
+                }
+        }
+        soloPaseo.forEach { it(d.clase == Clase.PASEO) }
+        campo("Nota", d.nota, varias = true) { d = d.copy(nota = it) }
+        grupo("Fotos")
+        if (e != null) {
+            fotosDe(e)
+            val verbo = if (e.rutina == null) "Borrar" else "Desmarcar"
+            borrado(verbo, "¿$verbo «$titulo»?", {
+                if (p.hogar?.fotosDe(e.id).orEmpty().isNotEmpty()) "También se borran sus fotos."
+                else if (e.rutina == null) "No se puede recuperar." else "Queda otra vez como pendiente."
+            }) { p.borrar(e.id) }
+        } else fotosPorGuardar(nuevas)
+        mostrar()
+    }
+}
+
+private fun Editor.fotosPorGuardar(fotos: MutableList<ByteArray>) {
+    val tira = cuerpo.poner(act.columna {})
+    fun dibujar() {
+        tira.removeAllViews()
+        tira.fotosNuevas(act, fotos) { cambio(); dibujar() }
+    }
+    dibujar()
 }
 
 private fun anotarExtra(act: MainActivity) {
@@ -253,12 +314,7 @@ private fun anotarExtra(act: MainActivity) {
         campo("Nota", "", varias = true) { nota = it }
         pie("Por ejemplo: un premio, vomitó, jugó en la plaza.")
         grupo("Fotos")
-        val tira = cuerpo.poner(act.columna {})
-        fun dibujar() {
-            tira.removeAllViews()
-            tira.fotosNuevas(act, fotos) { cambio(); dibujar() }
-        }
-        dibujar()
+        fotosPorGuardar(fotos)
         mostrar()
     }
 }

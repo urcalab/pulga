@@ -117,6 +117,34 @@ class Hecho(r: Registro) : Vista(r) {
     val duracion get() = r.largo("fin")?.minus(inicio)
 }
 
+/** Lo que se dice al marcar algo, y que después se puede corregir. */
+data class Detalles(
+    val clase: Clase,
+    val inicio: Long,
+    /** En milisegundos y solo en los paseos. Nulo si no se sabe. */
+    val duracion: Long? = null,
+    val persona: String? = null,
+    val pipi: Boolean = false,
+    val popo: Boolean = false,
+    val nota: String = "",
+) {
+    constructor(h: Hecho) : this(h.clase, h.inicio, h.duracion, h.persona, h.pipi, h.popo, h.nota ?: "")
+
+    val minutos get() = duracion?.let { ((it + MINUTO / 2) / MINUTO).toInt() }
+
+    /** Escribir los mismos minutos no pierde los segundos. */
+    fun conMinutos(n: Int?) = if (n == minutos) this else copy(duracion = n?.times(MINUTO))
+    fun conHora(hora: String) = if (hora == inicio.hora()) this else copy(inicio = inicio.dia().a(hora))
+
+    fun datos(): JSONObject {
+        val paseo = clase == Clase.PASEO
+        return datos(
+            "clase" to clase.clave, "inicio" to inicio,
+            "fin" to duracion?.takeIf { paseo && it > 0 }?.plus(inicio), "persona" to persona,
+            "pipi" to true.takeIf { paseo && pipi }, "popo" to true.takeIf { paseo && popo }, "nota" to nota.oNada())
+    }
+}
+
 /**
  * Una tarea que ese día no iba. El horario sigue igual los demás días. Su id sale de los dos datos:
  * así dos teléfonos no la quitan dos veces.

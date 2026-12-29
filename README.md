@@ -38,6 +38,13 @@ la ficha de la persona y en el servidor, que marca con él lo que cada quien esc
 teléfono avisa primero al servidor (`POST /miembros/<persona>`) y después manda la ficha.
 Al irse la última persona se borra todo lo del servidor.
 
+## Corregir lo marcado
+
+Tocar una fila del día abre sus datos: la hora, la nota, las fotos y, en un paseo, los minutos, el
+pipí y el popó. Si aún no está marcada, sirve para marcarla con esos datos; el círculo la marca de
+una vez. Cada quien corrige lo suyo y un dueño, lo de todos y también quién lo hizo. Se guarda el
+mismo `hecho` con su id, y solo si algo cambió.
+
 ## Lo que hoy no va
 
 Un dueño desliza una tarea a la izquierda y sale solo de ese día. Es un registro `quitada`

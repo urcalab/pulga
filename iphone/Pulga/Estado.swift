@@ -160,35 +160,52 @@ enum Conexion { case alDia, sinConexion, lleno }
     }
   }
 
-  func marcar(_ t: Tarea) {
-    // Si se marca una tarea de otro día, queda a la hora en que tocaba.
-    let inicio = t.cuando.iso == ahora().iso ? ahora() : t.cuando
+  /// Lo que queda al marcarla de un toque. Si es de otro día, a la hora en que tocaba.
+  func detalles(_ t: Tarea) -> Detalles {
+    Detalles(
+      clase: t.rutina.clase, inicio: t.cuando.iso == ahora().iso ? ahora() : t.cuando,
+      persona: yo?.id)
+  }
+
+  func marcar(_ t: Tarea, _ d: Detalles? = nil, fotos: [Data] = []) {
+    guard let h = hogar else { return }
+    hacer(
+      t.rutina.titulo, t.rutina.id, d ?? detalles(t),
+      fotos: guardarFotos(fotos.prefix(FotoHecho.maximas), en: h.id))
+  }
+
+  /// Guarda solo lo que cambió, para no pisar lo que otro teléfono haya corregido mientras tanto.
+  func corregir(_ h: Hecho, _ d: Detalles) {
+    // La desmarcaron en otro teléfono: no vuelve a aparecer.
+    guard hogar?[h.id] != nil else { return }
+    var cambios = d.datos.filter { (h.r.datos[$0.key] ?? .nulo) != $0.value }
+    if cambios.isEmpty { return }
+    if d.clase != h.clase { cambios["titulo"] = .texto(tituloExtra(d.clase)) }
+    guardar(Tipo.hecho, cambios, id: h.id)
+  }
+
+  private func hacer(_ titulo: String, _ rutina: String?, _ d: Detalles, fotos: [String]) {
+    let id = UUID().uuidString.lowercased()
+    // Las fotos van antes para que la novedad las cuente.
+    for f in fotos { anotarFoto(f, de: id) }
     guardar(
       Tipo.hecho,
-      [
-        "clase": .texto(t.rutina.clase.rawValue), "titulo": .texto(t.rutina.titulo),
-        "rutina": .texto(t.rutina.id), "fecha": .texto(t.cuando.iso), "inicio": .entero(inicio.ms),
-        "persona": Valor(yo?.id),
-      ])
+      d.datos.merging([
+        "titulo": .texto(titulo), "rutina": Valor(rutina), "fecha": .texto(d.inicio.iso),
+      ]) { $1 }, id: id)
   }
+
+  private func tituloExtra(_ c: Clase) -> String { c == .otra ? "Nota" : "\(c.nombre) extra" }
 
   func puedeDeshacer(_ h: Hecho) -> Bool { puedo(Tipo.hecho) || h.persona == yo?.id }
 
   /// Algo que no es parte de la rutina.
   func anotar(_ clase: Clase, nota: String?, fotos: [Data]) {
     guard let h = hogar else { return }
-    let ahora = ahora()
-    let id = UUID().uuidString.lowercased()
-    // Las fotos van antes para que la novedad las cuente.
-    for f in guardarFotos(fotos.prefix(FotoHecho.maximas), en: h.id) { anotarFoto(f, de: id) }
-    guardar(
-      Tipo.hecho,
-      [
-        "clase": .texto(clase.rawValue),
-        "titulo": .texto(clase == .otra ? "Nota" : "\(clase.nombre) extra"),
-        "fecha": .texto(ahora.iso), "inicio": .entero(ahora.ms), "persona": Valor(yo?.id),
-        "nota": Valor(nota),
-      ], id: id)
+    hacer(
+      tituloExtra(clase), nil,
+      Detalles(clase: clase, inicio: ahora(), persona: yo?.id, nota: nota ?? ""),
+      fotos: guardarFotos(fotos.prefix(FotoHecho.maximas), en: h.id))
   }
 
   /// Saca la tarea de ese día. El horario no cambia.
@@ -275,18 +292,13 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   func terminarPaseo(pipi: Bool, popo: Bool, nota: String?) {
     guard let p = paseo, let h = hogar else { return }
-    // Primero se guarda y después se cierra: si algo falla, no se pierde. Las fotos van
-    // antes para que la novedad las cuente.
-    let id = UUID().uuidString.lowercased()
-    for f in p.fotos { anotarFoto(f, de: id) }
-    guardar(
-      Tipo.hecho,
-      [
-        "clase": "paseo", "titulo": .texto(h[p.rutina]?.texto("titulo") ?? "Paseo"),
-        "rutina": Valor(p.rutina), "fecha": .texto(p.inicio.iso), "inicio": .entero(p.inicio.ms),
-        "fin": .entero(ahora().ms), "persona": Valor(yo?.id), "pipi": pipi ? true : nil,
-        "popo": popo ? true : nil, "nota": Valor(nota),
-      ], id: id)
+    // Primero se guarda y después se cierra: si algo falla, no se pierde.
+    hacer(
+      h[p.rutina]?.texto("titulo") ?? "Paseo", p.rutina,
+      Detalles(
+        clase: .paseo, inicio: p.inicio, duracion: ahora().timeIntervalSince(p.inicio),
+        persona: yo?.id, pipi: pipi, popo: popo, nota: nota ?? ""),
+      fotos: p.fotos)
     cerrarPaseo()
   }
 

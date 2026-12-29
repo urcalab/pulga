@@ -306,14 +306,14 @@ private fun editarMascota(act: MainActivity, m: Mascota) {
 private fun verFoto(act: MainActivity, id: String) {
     val b = imagen(act.pulga.hogar?.get(id)?.texto("jpg")) ?: return
     Hoja(act, "Foto", "Listo").apply {
-        cuerpo.ampliable(act, b)
+        cuerpo.llenar(act, FotoAmpliable(act, b))
         abrir()
     }
 }
 
 /** Se agranda con dos dedos y se mueve con uno, para leer un carnet. */
 @SuppressLint("ViewConstructor")
-class FotoAmpliable(c: Context, private val b: Bitmap) : ImageView(c) {
+class FotoAmpliable(c: Context, private val b: Bitmap, nombre: String = "Foto guardada") : ImageView(c) {
     private var escala = 1f
     private var dx = 0f
     private var dy = 0f
@@ -330,7 +330,7 @@ class FotoAmpliable(c: Context, private val b: Bitmap) : ImageView(c) {
     init {
         setImageBitmap(b)
         scaleType = ScaleType.MATRIX
-        contentDescription = "Foto guardada"
+        contentDescription = nombre
     }
 
     override fun onSizeChanged(w: Int, h: Int, aw: Int, ah: Int) = acomodar()
@@ -349,7 +349,8 @@ class FotoAmpliable(c: Context, private val b: Bitmap) : ImageView(c) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        parent.requestDisallowInterceptTouchEvent(true)
+        // Sin agrandar, el gesto de lado es para pasar a la otra foto.
+        if (escala > 1 || e.pointerCount > 1) parent.requestDisallowInterceptTouchEvent(true)
         pellizco.onTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_MOVE && e.pointerCount == 1 && !pellizco.isInProgress) {
             dx += e.x - x0

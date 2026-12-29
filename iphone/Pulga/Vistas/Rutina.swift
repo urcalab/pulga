@@ -33,9 +33,9 @@ struct PantallaRutina: View {
           ForEach(hogar.rutinas) { r in
             Button { editando = r } label: {
               VStack(alignment: .leading, spacing: 12) {
-                Fila(r.titulo, r.detalle, icono: r.clase.icono) {
-                  Text(r.hora).font(.title2.weight(.heavy)).monospacedDigit()
-                }
+                Fila(
+                  r.titulo, r.detalle, icono: r.clase.icono,
+                  final: { Text(r.hora).font(.title2.weight(.heavy)).monospacedDigit() })
                 Semana(rutina: r, hogar: hogar)
               }
               .padding(.vertical, 6)
@@ -119,7 +119,7 @@ struct EditorRutina: View {
     ) {
       Section {
         Picker("Tipo", selection: $clase) {
-          ForEach(Clase.allCases, id: \.self) { Label($0.nombre, systemImage: $0.icono) }
+          ForEach(Clase.allCases, id: \.self) { Text($0.nombre) }
         }
         TextField("Nombre, por ejemplo Desayuno", text: $titulo)
         DatePicker(

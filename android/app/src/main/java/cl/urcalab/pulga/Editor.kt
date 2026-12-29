@@ -191,8 +191,11 @@ class Editor(
         })
 
     fun borrado(boton: String, titulo: String, texto: String, accion: () -> Unit) =
+        borrado(boton, titulo, { texto }, accion)
+
+    fun borrado(boton: String, titulo: String, texto: () -> String, accion: () -> Unit) =
         cuerpo.poner(act.enlace(boton, ROJO) {
-            act.preguntar(titulo, texto, boton) {
+            act.preguntar(titulo, texto(), boton) {
                 accion()
                 dismiss()
             }

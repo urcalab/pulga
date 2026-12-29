@@ -151,30 +151,47 @@ class Pulga(
         servicios.sincronizarPronto()
     }
 
-    fun marcar(t: Tarea) {
-        // Si se marca una tarea de otro día, queda a la hora en que tocaba.
-        val inicio = if (t.cuando.dia() == ahora().dia()) ahora() else t.cuando
-        guardar(
-            Tipo.HECHO,
-            datos(
-                "clase" to t.rutina.clase.clave, "titulo" to t.rutina.titulo, "rutina" to t.rutina.id,
-                "fecha" to t.cuando.dia().toString(), "inicio" to inicio, "persona" to yo?.id))
+    /** Lo que queda al marcarla de un toque. Si es de otro día, a la hora en que tocaba. */
+    fun detalles(t: Tarea) = Detalles(
+        t.rutina.clase, if (t.cuando.dia() == ahora().dia()) ahora() else t.cuando, persona = yo?.id)
+
+    fun marcar(t: Tarea, d: Detalles = detalles(t), fotos: List<ByteArray> = emptyList()) {
+        val h = hogar ?: return
+        hacer(t.rutina.titulo, t.rutina.id, d, guardarFotos(fotos.take(FotoHecho.MAXIMAS), h.id))
     }
+
+    /** Guarda solo lo que cambió, para no pisar lo que otro teléfono haya corregido mientras tanto. */
+    fun corregir(h: Hecho, d: Detalles) {
+        // La desmarcaron en otro teléfono: no vuelve a aparecer.
+        if (hogar?.get(h.id) == null) return
+        val cambios = d.datos()
+        for (k in cambios.keys().asSequence().toList()) {
+            if (cambios[k] == (h.r.datos.opt(k) ?: JSONObject.NULL)) cambios.remove(k)
+        }
+        if (cambios.length() == 0) return
+        if (d.clase != h.clase) cambios.put("titulo", tituloExtra(d.clase))
+        guardar(Tipo.HECHO, cambios, h.id)
+    }
+
+    private fun hacer(titulo: String, rutina: String?, d: Detalles, fotos: List<String>) {
+        val id = nuevoId()
+        // Las fotos van antes para que la novedad las cuente.
+        fotos.forEach { anotarFoto(it, id) }
+        val datos = d.datos().put("titulo", titulo).put("fecha", d.inicio.dia().toString())
+        if (rutina != null) datos.put("rutina", rutina)
+        guardar(Tipo.HECHO, datos, id)
+    }
+
+    private fun tituloExtra(c: Clase) = if (c == Clase.OTRA) "Nota" else "${c.nombre} extra"
 
     fun puedeDeshacer(h: Hecho) = puedo(Tipo.HECHO) || (h.persona != null && h.persona == yo?.id)
 
     /** Algo que no es parte de la rutina. */
     fun anotar(clase: Clase, nota: String?, fotos: List<ByteArray>) {
         val h = hogar ?: return
-        val ahora = ahora()
-        val id = nuevoId()
-        // Las fotos van antes para que la novedad las cuente.
-        guardarFotos(fotos.take(FotoHecho.MAXIMAS), h.id).forEach { anotarFoto(it, id) }
-        guardar(
-            Tipo.HECHO,
-            datos(
-                "clase" to clase.clave, "titulo" to if (clase == Clase.OTRA) "Nota" else "${clase.nombre} extra",
-                "fecha" to ahora.dia().toString(), "inicio" to ahora, "persona" to yo?.id, "nota" to nota), id)
+        hacer(
+            tituloExtra(clase), null, Detalles(clase, ahora(), persona = yo?.id, nota = nota ?: ""),
+            guardarFotos(fotos.take(FotoHecho.MAXIMAS), h.id))
     }
 
     /** Saca la tarea de ese día. El horario no cambia. */
@@ -259,18 +276,10 @@ class Pulga(
 
     fun terminarPaseo(pipi: Boolean, popo: Boolean, nota: String?) {
         val p = paseo ?: return
-        // Primero se guarda y después se cierra: si algo falla, no se pierde. Las fotos van antes para
-        // que la novedad las cuente.
-        val id = nuevoId()
-        p.fotos.forEach { anotarFoto(it, id) }
-        guardar(
-            Tipo.HECHO,
-            datos(
-                "clase" to Clase.PASEO.clave,
-                "titulo" to (hogar!![p.rutina]?.texto("titulo") ?: "Paseo"), "rutina" to p.rutina,
-                "fecha" to p.inicio.dia().toString(), "inicio" to p.inicio, "fin" to ahora(),
-                "persona" to yo?.id, "pipi" to true.takeIf { pipi }, "popo" to true.takeIf { popo },
-                "nota" to nota), id)
+        // Primero se guarda y después se cierra: si algo falla, no se pierde.
+        hacer(
+            hogar!![p.rutina]?.texto("titulo") ?: "Paseo", p.rutina,
+            Detalles(Clase.PASEO, p.inicio, ahora() - p.inicio, yo?.id, pipi, popo, nota ?: ""), p.fotos)
         cerrarPaseo()
     }
 

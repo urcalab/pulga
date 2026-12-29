@@ -4,12 +4,14 @@ struct PantallaHoy: View {
   private enum Hoja: Identifiable {
     case anotar, terminar, horario
     case hecho(Hecho)
+    case tarea(Tarea)
     var id: String {
       switch self {
       case .anotar: "anotar"
       case .terminar: "terminar"
       case .horario: "horario"
       case .hecho(let h): h.id
+      case .tarea(let t): t.id
       }
     }
   }
@@ -22,6 +24,8 @@ struct PantallaHoy: View {
   @State private var marcadas = 0
   @State private var camara = false
   @State private var porBorrar: (hecho: Hecho, verbo: String)?
+  /// La tarea que se marcó varias veces y en la que falta elegir cuál abrir.
+  @State private var varias: String?
 
   var body: some View {
     NavigationStack {
@@ -51,7 +55,8 @@ struct PantallaHoy: View {
       case .anotar: AnotarExtra()
       case .terminar: TerminarPaseo()
       case .horario: EditorRutina(rutina: nil)
-      case .hecho(let h): VerHecho(hecho: h)
+      case .hecho(let h): EditorHecho(h)
+      case .tarea(let t): EditorHecho(t, pulga.detalles(t))
       }
     }
   }
@@ -106,9 +111,11 @@ struct PantallaHoy: View {
       : [t.rutina.hora, t.yaPaso ? "hoy ya pasó" : nil, toca, t.rutina.detalle]
         .compactMap { $0 }.joined(separator: " · ")
     return VStack(alignment: .leading, spacing: 8) {
-      Fila(t.rutina.titulo, detalle, icono: t.rutina.clase.icono, alerta: t.estado == .atrasado) {
+      Fila(
+        t.rutina.titulo, detalle, icono: t.rutina.clase.icono, alerta: t.estado == .atrasado,
+        tocar: { abrir(t) }
+      ) {
         HStack(spacing: 4) {
-          if let ultimo = t.hechos.last { sumarFotos(ultimo, hogar) }
           if t.rutina.clase == .paseo, !hecha, atras == 0, pulga.ajustes.paseo == nil {
             Button("Empezar \(t.rutina.titulo)", systemImage: "play.fill") {
               pulga.empezarPaseo(t.rutina)
@@ -116,8 +123,8 @@ struct PantallaHoy: View {
             .labelStyle(.iconOnly).foregroundStyle(Color.acento).frame(width: 44, height: 44)
           }
           Button {
-            if let ultimo = t.hechos.last {
-              hoja = .hecho(ultimo)
+            if hecha {
+              abrir(t)
             } else {
               withAnimation { pulga.marcar(t) }
               marcadas += 1
@@ -128,7 +135,9 @@ struct PantallaHoy: View {
               .strokeBorder(hecha ? Color.naranjo : Color.gris, lineWidth: 2)
               .overlay {
                 if hecha {
-                  Image(systemName: "checkmark").fontWeight(.heavy).foregroundStyle(Color.tinta)
+                  // El círculo no crece con la letra, así que el visto tampoco.
+                  Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy))
+                    .foregroundStyle(Color.tinta)
                 }
               }
               .frame(width: 34, height: 34)
@@ -137,6 +146,12 @@ struct PantallaHoy: View {
           .accessibilityLabel(hecha ? "\(t.rutina.titulo), listo" : "Marcar \(t.rutina.titulo)")
         }
         .buttonStyle(.borderless)
+      }
+      .confirmationDialog(
+        "¿Cuál quieres ver?", isPresented: Binding { varias == t.id } set: { if !$0 { varias = nil } },
+        titleVisibility: .visible
+      ) {
+        ForEach(t.hechos, id: \.id) { h in Button(hogar.detalle(h)) { hoja = .hecho(h) } }
       }
       muestra(t.hechos, hogar)
       if t.repetida {
@@ -158,17 +173,25 @@ struct PantallaHoy: View {
     }
   }
 
+  private func abrir(_ t: Tarea) {
+    if t.hechos.count > 1 {
+      varias = t.id
+    } else {
+      hoja = t.hechos.first.map(Hoja.hecho) ?? .tarea(t)
+    }
+  }
+
   private func extra(_ h: Hecho, _ hogar: Hogar) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 4) {
-        Button { hoja = .hecho(h) } label: {
-          Fila(h.titulo, hogar.detalle(h), icono: h.clase.icono)
-        }
-        .buttonStyle(.plain)
-        sumarFotos(h, hogar).buttonStyle(.borderless)
-        Image(systemName: "chevron.right").foregroundStyle(Color.gris).frame(width: 44)
-          .accessibilityHidden(true)
+      Button { hoja = .hecho(h) } label: {
+        Fila(
+          h.titulo, hogar.detalle(h), icono: h.clase.icono,
+          final: {
+            Image(systemName: "chevron.right").foregroundStyle(Color.gris).frame(width: 44)
+              .accessibilityHidden(true)
+          })
       }
+      .buttonStyle(.plain)
       muestra([h], hogar)
     }
     .swipeActions(allowsFullSwipe: false) { borrar(h, "Borrar", "trash") }
@@ -187,24 +210,10 @@ struct PantallaHoy: View {
     }
   }
 
-  @ViewBuilder private func sumarFotos(_ h: Hecho, _ hogar: Hogar) -> some View {
-    let quedan = FotoHecho.maximas - hogar.fotos(de: h.id).count
-    if quedan > 0, pulga.yo?.rol != .veterinaria {
-      PedirFotos(
-        maximo: FotoHecho.lado, cuantas: quedan, alElegir: { pulga.agregarFotos($0, a: h) }
-      ) {
-        Image(systemName: "camera").foregroundStyle(Color.acento).frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("Agregar fotos a \(h.titulo)")
-    }
-  }
-
   @ViewBuilder private func muestra(_ hechos: [Hecho], _ hogar: Hogar) -> some View {
     let ids = hechos.flatMap { hogar.fotos(de: $0.id) }.map(\.id)
-    if !ids.isEmpty, let ultimo = hechos.last {
-      // Bajo el texto, no bajo el ícono.
-      MuestraFotos(ids: ids) { hoja = .hecho(ultimo) }.padding(.leading, 42).padding(.bottom, 4)
-    }
+    // Bajo el texto, no bajo el ícono.
+    if !ids.isEmpty { MuestraFotos(ids: ids).padding(.leading, 42).padding(.bottom, 4) }
   }
 
   /// Lo que se quitó ese día, para devolverlo si fue sin querer.
@@ -312,61 +321,128 @@ private struct Cabecera: View {
   }
 }
 
-private struct VerHecho: View {
-  let hecho: Hecho
+/// Con qué se marcó algo, para corregirlo. Si la tarea sigue sin marcar, para marcarla con
+/// sus datos.
+private struct EditorHecho: View {
+  private let hecho: Hecho?
+  private let tarea: Tarea?
   @Environment(Pulga.self) private var pulga
-  @Environment(\.dismiss) private var cerrar
-  @State private var pregunta = false
+  @State private var antes: Detalles
+  @State private var d: Detalles
+  @State private var fotos: [Data] = []
 
-  private func borrar() {
-    pulga.borrar(hecho.id)
-    cerrar()
+  init(_ h: Hecho) {
+    (hecho, tarea) = (h, nil)
+    _antes = State(initialValue: Detalles(h))
+    _d = State(initialValue: Detalles(h))
   }
 
+  init(_ t: Tarea, _ detalles: Detalles) {
+    (hecho, tarea) = (nil, t)
+    _antes = State(initialValue: detalles)
+    _d = State(initialValue: detalles)
+  }
+
+  private var titulo: String { hecho?.titulo ?? tarea?.rutina.titulo ?? "" }
+
   var body: some View {
-    let fotos = pulga.hogar?.fotos(de: hecho.id) ?? []
-    let verbo = hecho.rutina == nil ? "Borrar" : "Desmarcar"
+    let edita = hecho.map(pulga.puedeDeshacer) ?? true
+    let cambio = d != antes || !fotos.isEmpty
+    Editor(
+      titulo: titulo, boton: !edita ? nil : hecho == nil ? "Marcar" : "Guardar",
+      listo: hecho == nil || cambio, cambio: cambio, borrado: edita ? hecho.map(borrado) : nil,
+      guardar: {
+        if let hecho { pulga.corregir(hecho, d) }
+        if let tarea { pulga.marcar(tarea, d, fotos: fotos) }
+      }
+    ) {
+      if edita {
+        Section { campos }
+      } else {
+        Section {
+          Text(hecho.flatMap { pulga.hogar?.detalle($0) } ?? "")
+        } footer: {
+          Text("Solo un dueño puede cambiar lo que anotó otra persona.")
+        }
+      }
+      seccionFotos
+    }
+    .presentationDetents([.large])
+  }
+
+  @ViewBuilder private var campos: some View {
+    // El tipo de una tarea lo da su horario.
+    if hecho != nil, hecho?.rutina == nil {
+      Picker("Qué fue", selection: $d.clase) {
+        ForEach(Clase.allCases, id: \.self) { Text($0.nombre) }
+      }
+    }
+    DatePicker("Hora", selection: $d.inicio, displayedComponents: .hourAndMinute)
+    if d.clase == .paseo {
+      LabeledContent("Minutos") {
+        TextField(
+          "Sin anotar",
+          text: Binding { d.minutos.map(String.init) ?? "" } set: { d.minutos = Int($0.prefix(3)) }
+        )
+        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+      }
+    }
+    // A quien cuida no se le aceptan cambios en lo que hicieron los demás.
+    if pulga.puedo(Tipo.hecho) {
+      Picker("Quién", selection: $d.persona) {
+        ForEach(personas) { Text($0.nombre).tag(String?.some($0.id)) }
+        if !personas.contains(where: { $0.id == d.persona }) { Text("Alguien").tag(d.persona) }
+      }
+    }
+    if d.clase == .paseo {
+      Toggle("Hizo pipí", isOn: $d.pipi).tint(.naranjo)
+      Toggle("Hizo popó", isOn: $d.popo).tint(.naranjo)
+    }
+    TextField("Nota", text: $d.nota, axis: .vertical)
+  }
+
+  private var personas: [Persona] {
+    (pulga.hogar?.personas ?? []).filter { $0.rol != .veterinaria || $0.id == antes.persona }
+  }
+
+  @ViewBuilder private var seccionFotos: some View {
+    let guardadas = hecho.flatMap { pulga.hogar?.fotos(de: $0.id) } ?? []
     // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
     let agrega = pulga.yo?.rol != .veterinaria
-    ScrollView {
-      VStack(alignment: .leading, spacing: 6) {
-        Text(hecho.titulo).font(.title2.weight(.heavy))
-        Text(pulga.hogar?.detalle(hecho) ?? "")
-        if agrega || !fotos.isEmpty {
-          TiraFotos(
-            ids: fotos.map(\.id), agregar: agrega ? { pulga.agregarFotos($0, a: hecho) } : nil,
-            sePuedeQuitar: { id in fotos.first { $0.id == id }.map(pulga.puedeBorrar) ?? false },
-            quitar: pulga.borrar
-          )
-          .padding(.top, 14)
-        }
+    if agrega || !guardadas.isEmpty {
+      Section("Fotos") {
         Group {
-          if pulga.puedeDeshacer(hecho) {
-            Button {
-              if fotos.isEmpty { borrar() } else { pregunta = true }
-            } label: {
-              Text(verbo).frame(maxWidth: .infinity)
-            }
-            .secundario()
-            .alert("¿\(verbo) «\(hecho.titulo)»?", isPresented: $pregunta) {
-              Button("Cancelar", role: .cancel) {}
-              Button(verbo, role: .destructive, action: borrar)
-            } message: {
-              Text("También se borran sus fotos.")
-            }
+          if let hecho {
+            TiraFotos(
+              ids: guardadas.map(\.id), agregar: agrega ? { pulga.agregarFotos($0, a: hecho) } : nil,
+              sePuedeQuitar: { id in guardadas.first { $0.id == id }.map(pulga.puedeBorrar) ?? false },
+              quitar: pulga.borrar)
           } else {
-            Text("Solo un dueño puede desmarcar lo que anotó otra persona.")
-              .foregroundStyle(Color.gris)
+            FotosNuevas(jpgs: $fotos)
           }
         }
-        .padding(.top, 20)
+        .filaDeFotos()
       }
-      .padding(24).padding(.top, 12)
-      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .scrollBounceBehavior(.basedOnSize)
-    .presentationDetents([.height(agrega || !fotos.isEmpty ? 340 : 230), .large])
-    .presentationBackground(.white)
+  }
+
+  private func borrado(_ h: Hecho) -> Borrado {
+    let verbo = h.rutina == nil ? "Borrar" : "Desmarcar"
+    let conFotos = pulga.hogar?.fotos(de: h.id).isEmpty == false
+    return .init(
+      boton: verbo, titulo: "¿\(verbo) «\(h.titulo)»?",
+      texto: conFotos
+        ? "También se borran sus fotos."
+        : h.rutina == nil ? "No se puede recuperar." : "Queda otra vez como pendiente.",
+      accion: { pulga.borrar(h.id) })
+  }
+}
+
+extension View {
+  /// Para que las fotos sigan de largo hasta el borde del formulario.
+  fileprivate func filaDeFotos() -> some View {
+    listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 0))
+      .listRowBackground(Color.white)
   }
 }
 
@@ -383,16 +459,14 @@ private struct AnotarExtra: View {
     ) {
       Section {
         Picker("Qué fue", selection: $clase) {
-          ForEach(Clase.allCases, id: \.self) { Label($0.nombre, systemImage: $0.icono) }
+          ForEach(Clase.allCases, id: \.self) { Text($0.nombre) }
         }
         TextField("Nota", text: $nota, axis: .vertical)
       } footer: {
         Text("Por ejemplo: un premio, vomitó, jugó en la plaza.")
       }
       Section("Fotos") {
-        FotosNuevas(jpgs: $fotos)
-          .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 0))
-          .listRowBackground(Color.white)
+        FotosNuevas(jpgs: $fotos).filaDeFotos()
       }
     }
     .presentationDetents([.large])
@@ -425,8 +499,7 @@ private struct TerminarPaseo: View {
           ids: pulga.paseo?.fotos ?? [], agregar: { pulga.agregarFotos($0) },
           quitar: pulga.quitarFotoDelPaseo
         )
-        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 0))
-        .listRowBackground(Color.white)
+        .filaDeFotos()
       }
     }
     .presentationDetents([.large])

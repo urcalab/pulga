@@ -266,6 +266,97 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertEqual(servidor.fotos.count, 1)
   }
 
+  func testLoMarcadoSeCorrigeYLesLlegaATodos() async throws {
+    let t = try await conManada()
+    ahora = fecha(2026, 12, 28, 8, 5)
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    for p in [t.cami, t.ema, t.leo] { await p.sincronizar() }
+    _ = salieron(t.leo)
+
+    // Leo abre el desayuno y, antes de que guarde, llega lo que escribió Cami.
+    let visto = t.leo.hogar!.hechos[0]
+    var deLeo = Detalles(visto)
+    var deCami = Detalles(visto)
+    deCami.nota = " Comió la mitad "
+    t.cami.corregir(t.cami.hogar!.hechos[0], deCami)
+    for p in [t.cami, t.leo] { await p.sincronizar() }
+    XCTAssertEqual(salieron(t.leo), ["duenos: Cami anotó algo de Luna | Desayuno · Comió la mitad"])
+    deLeo.inicio = ahora.con(hora: "07:50")
+    deLeo.persona = t.ema.yo!.id
+    t.leo.corregir(visto, deLeo)
+    for p in [t.leo, t.ema, t.cami] { await p.sincronizar() }
+    // Corregir la hora o quién fue no es noticia.
+    XCTAssertEqual(salieron(t.leo), [])
+    for p in [t.leo, t.ema, t.cami] {
+      XCTAssertEqual(
+        p.hogar!.hechos.map(p.hogar!.detalle), ["07:50 · Ema · Comió la mitad"])
+      XCTAssertEqual(p.hogar!.tareas(ahora, ahora: ahora)[0].estado, .hecho)
+    }
+    // Ya no es de Cami.
+    XCTAssertFalse(t.cami.puedeDeshacer(t.cami.hogar!.hechos[0]))
+    XCTAssertTrue(t.leo.puedeDeshacer(t.leo.hogar!.hechos[0]))
+
+    // Guardar sin cambios no escribe nada.
+    let igual = t.leo.hogar!.hechos[0]
+    t.leo.corregir(igual, Detalles(igual))
+    XCTAssertEqual(t.leo.hogar!.pendientes, [])
+
+    // Si lo desmarcan mientras alguien lo corrige, no vuelve a aparecer.
+    t.leo.borrar(igual.id)
+    for p in [t.leo, t.ema] { await p.sincronizar() }
+    t.ema.corregir(igual, deLeo)
+    XCTAssertEqual(t.ema.hogar!.hechos.count, 0)
+  }
+
+  func testSePuedeMarcarConSusDatos() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    ahora = fecha(2026, 12, 28, 9)
+    let tarea = t.leo.hogar!.tareas(ahora, ahora: ahora)[0]
+    var d = t.leo.detalles(tarea)
+    d.inicio = ahora.con(hora: "08:10")
+    d.persona = t.ema.yo!.id
+    d.nota = "Con calma"
+    t.leo.marcar(tarea, d, fotos: [jpg])
+    await t.leo.sincronizar()
+    XCTAssertEqual(
+      salieron(t.leo), ["duenos: Leo anotó algo de Luna | Desayuno · 1 foto · Con calma"])
+    XCTAssertEqual(t.leo.hogar!.detalle(t.leo.hogar!.hechos[0]), "08:10 · Ema · Con calma")
+  }
+
+  func testUnPaseoSeCorrigeSinPerderCuantoDuro() async throws {
+    let t = try await conManada()
+    t.leo.empezarPaseo()
+    ahora = ahora.addingTimeInterval(20 * 60 + 10)
+    t.leo.terminarPaseo(pipi: true, popo: false, nota: nil)
+    func detalle() -> String { t.leo.hogar!.detalle(t.leo.hogar!.hechos[0]) }
+    func corregir(_ cambiar: (inout Detalles) -> Void) {
+      var d = Detalles(t.leo.hogar!.hechos[0])
+      cambiar(&d)
+      t.leo.corregir(t.leo.hogar!.hechos[0], d)
+    }
+    // Escribir los mismos minutos no pierde los segundos.
+    corregir { $0.minutos = 20 }
+    XCTAssertEqual(t.leo.hogar!.hechos[0].duracion, 1210)
+    corregir {
+      $0.inicio = ahora.con(hora: "06:30")
+      $0.popo = true
+    }
+    XCTAssertEqual(detalle(), "06:30 · Leo · 20 min · pipí · popó")
+    corregir { $0.minutos = 45 }
+    XCTAssertEqual(detalle(), "06:30 · Leo · 45 min · pipí · popó")
+    // Si al final no era un paseo, no quedan sus datos.
+    corregir { $0.clase = .otra }
+    XCTAssertEqual(t.leo.hogar!.hechos[0].titulo, "Nota")
+    XCTAssertEqual(detalle(), "06:30 · Leo")
+    corregir {
+      $0.clase = .paseo
+      $0.minutos = nil
+    }
+    XCTAssertEqual(t.leo.hogar!.hechos[0].titulo, "Paseo extra")
+    XCTAssertEqual(detalle(), "06:30 · Leo")
+  }
+
   func testLoQueNoVaLoSabenTodosYSePuedeDevolver() async throws {
     let t = try await conManada()
     _ = salieron(t.leo)

@@ -106,6 +106,79 @@ class TelefonosTest {
         assertEquals(1, servidor.fotos.size)
     }
 
+    @Test fun loMarcadoSeCorrigeYLesLlegaATodos() {
+        manada()
+        ahora = hora(8, 5)
+        cami.marcarDesayuno()
+        listOf(cami, ema, leo).forEach { it.sincronizar() }
+        salieron()
+
+        // Leo abre el desayuno y, antes de que guarde, llega lo que escribió Cami.
+        val visto = leo.hogar!!.hechos[0]
+        cami.corregir(cami.hogar!!.hechos[0], Detalles(visto).copy(nota = " Comió la mitad "))
+        listOf(cami, leo).forEach { it.sincronizar() }
+        assertEquals(listOf("duenos: Cami anotó algo de Luna | Desayuno · Comió la mitad"), salieron())
+        val deLeo = Detalles(visto).conHora("07:50").copy(persona = ema.yo!!.id)
+        leo.corregir(visto, deLeo)
+        listOf(leo, ema, cami).forEach { it.sincronizar() }
+        // Corregir la hora o quién fue no es noticia.
+        assertEquals(emptyList<String>(), salieron())
+        for (p in listOf(leo, ema, cami)) {
+            assertEquals(listOf("07:50 · Ema · Comió la mitad"), p.hogar!!.hechos.map(p.hogar!!::detalle))
+            assertEquals(EstadoTarea.HECHO, p.hogar!!.tareas(ahora.dia(), ahora)[0].estado)
+        }
+        // Ya no es de Cami.
+        assertFalse(cami.puedeDeshacer(cami.hogar!!.hechos[0]))
+        assertTrue(leo.puedeDeshacer(leo.hogar!!.hechos[0]))
+
+        // Guardar sin cambios no escribe nada.
+        val igual = leo.hogar!!.hechos[0]
+        leo.corregir(igual, Detalles(igual))
+        assertTrue(leo.hogar!!.pendientes.isEmpty())
+
+        // Si lo desmarcan mientras alguien lo corrige, no vuelve a aparecer.
+        leo.borrar(igual.id)
+        listOf(leo, ema).forEach { it.sincronizar() }
+        ema.corregir(igual, deLeo)
+        assertEquals(0, ema.hogar!!.hechos.size)
+    }
+
+    @Test fun sePuedeMarcarConSusDatos() {
+        manada()
+        salieron()
+        ahora = hora(9)
+        val tarea = leo.hogar!!.tareas(ahora.dia(), ahora)[0]
+        val d = leo.detalles(tarea).conHora("08:10").copy(persona = ema.yo!!.id, nota = "Con calma")
+        leo.marcar(tarea, d, listOf(jpg))
+        leo.sincronizar()
+        assertEquals(listOf("duenos: Leo anotó algo de Luna | Desayuno · 1 foto · Con calma"), salieron())
+        assertEquals("08:10 · Ema · Con calma", leo.hogar!!.detalle(leo.hogar!!.hechos[0]))
+    }
+
+    @Test fun unPaseoSeCorrigeSinPerderCuantoDuro() {
+        manada()
+        leo.empezarPaseo()
+        ahora += 20 * MINUTO + 10_000
+        leo.terminarPaseo(pipi = true, popo = false, nota = null)
+        fun paseo() = leo.hogar!!.hechos[0]
+        fun detalle() = leo.hogar!!.detalle(paseo())
+        fun corregir(cambiar: Detalles.() -> Detalles) = leo.corregir(paseo(), Detalles(paseo()).cambiar())
+        // Escribir los mismos minutos no pierde los segundos.
+        corregir { conMinutos(20) }
+        assertEquals(1_210_000L, paseo().duracion)
+        corregir { conHora("06:30").copy(popo = true) }
+        assertEquals("06:30 · Leo · 20 min · pipí · popó", detalle())
+        corregir { conMinutos(45) }
+        assertEquals("06:30 · Leo · 45 min · pipí · popó", detalle())
+        // Si al final no era un paseo, no quedan sus datos.
+        corregir { copy(clase = Clase.OTRA) }
+        assertEquals("Nota", paseo().titulo)
+        assertEquals("06:30 · Leo", detalle())
+        corregir { copy(clase = Clase.PASEO).conMinutos(null) }
+        assertEquals("Paseo extra", paseo().titulo)
+        assertEquals("06:30 · Leo", detalle())
+    }
+
     @Test fun loQueNoVaLoSabenTodosYSePuedeDevolver() {
         manada()
         salieron()

@@ -62,7 +62,7 @@ class ServidorDeMentira : Red {
             if (metodo == "PUT") fichas[token] = JSONObject("$cuerpo") else fichas.remove(token)
             return Respuesta(200, JSONObject())
         }
-        val r = atender(ruta.split("/").drop(1), token, cuerpo ?: JSONObject())
+        val r = atender(metodo, ruta.split("/").drop(1), token, cuerpo ?: JSONObject())
         if (ruta.endsWith("/sync")) alSincronizar?.let { alSincronizar = null; it() }
         if (cortarRespuesta) {
             cortarRespuesta = false
@@ -72,7 +72,7 @@ class ServidorDeMentira : Red {
         return Respuesta(r.first, JSONObject(r.second.toString()))
     }
 
-    private fun atender(p: List<String>, token: String, c: JSONObject): Pair<Int, JSONObject> {
+    private fun atender(metodo: String, p: List<String>, token: String, c: JSONObject): Pair<Int, JSONObject> {
         fun no(e: Int) = e to JSONObject()
         if (p.size == 1) {
             if (miembros.isEmpty()) miembros[token] = c.getString("persona") to "dueno"
@@ -90,6 +90,17 @@ class ServidorDeMentira : Red {
         if (p[1] == "invitaciones") {
             if (yo.second != "dueno") return no(403)
             invitaciones[c.getString("codigo")] = c.getString("persona") to c.getString("rol")
+            return no(200)
+        }
+        if (p[1] == "miembros" && metodo == "POST") {
+            if (yo.second != "dueno") return no(403)
+            val rol = c.getString("rol")
+            val antes = miembros.values.find { it.first == p[2] }?.second
+            for (m in listOf(miembros, invitaciones)) m.replaceAll { _, v -> if (v.first == p[2]) v.first to rol else v }
+            if (antes == "cuidador" && rol != "cuidador") filas.filter { it.privado }.forEach { f ->
+                filas -= f
+                filas += Fila(f.id, f.autor, f.rol, f.contenido, true, maxOf(f.seq, filas.maxOfOrNull { it.seq } ?: 0) + 1)
+            }
             return no(200)
         }
         if (p[1] == "miembros") {
@@ -120,6 +131,7 @@ class ServidorDeMentira : Red {
             "registros" to JSONArray(pagina.map {
                 datos("id" to it.id, "autor" to it.autor, "rol" to it.rol, "contenido" to it.contenido)
             }),
-            "hasta" to (pagina.lastOrNull()?.seq ?: c.getLong("desde")), "mas" to (nuevas.size > 3))
+            "hasta" to (pagina.lastOrNull()?.seq ?: c.getLong("desde")), "mas" to (nuevas.size > 3),
+            "rol" to yo.second)
     }
 }

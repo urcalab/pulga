@@ -449,6 +449,78 @@ class TelefonosTest {
         assertEquals(1, cami.hogares.size)
     }
 
+    private fun Pulga.de(nombre: String) = hogar!!.personas.first { it.nombre == nombre }
+    private fun Pulga.cambiarRol(nombre: String, rol: Rol) = guardar(Tipo.PERSONA, datos("rol" to rol.clave), de(nombre).id)
+
+    @Test fun unDuenoCambiaElRolDeAlguienYValeEnTodosLosTelefonos() {
+        manada()
+        leo.guardar(Tipo.FOTO, datos("jpg" to "carnet"))
+        leo.sincronizar()
+        cami.sincronizar()
+        assertTrue(cami.hogar!!.todos.none { it.tipo == Tipo.FOTO })
+
+        leo.cambiarRol("Cami", Rol.DUENO)
+        leo.sincronizar()
+        cami.sincronizar()
+        assertTrue(cami.soyDueno)
+        // Le llega lo que antes no podía ver, y lo que cambia vale para los demás.
+        assertEquals(1, cami.hogar!!.todos.count { it.tipo == Tipo.FOTO })
+        cami.guardar(Tipo.RUTINA, datos("titulo" to "Brunch"), cami.hogar!!.rutinas[0].id)
+        cami.sincronizar()
+        ema.sincronizar()
+        assertEquals("Brunch", ema.hogar!!.rutinas[0].titulo)
+
+        ema.cambiarRol("Cami", Rol.CUIDADOR)
+        ema.sincronizar()
+        cami.sincronizar()
+        assertFalse(cami.soyDueno)
+        assertTrue(cami.hogar!!.todos.none { it.tipo == Tipo.FOTO })
+        cami.guardar(Tipo.RUTINA, datos("titulo" to "Once"), cami.hogar!!.rutinas[0].id)
+        cami.sincronizar()
+        ema.sincronizar()
+        assertEquals("Brunch", ema.hogar!!.rutinas[0].titulo)
+    }
+
+    @Test fun elRolNuevoLlegaAlServidorAntesQueALosTelefonos() {
+        val c = carpeta()
+        val mio = telefono(c)
+        mio.crearHogar(datos("nombre" to "Luna"), "Leo")
+        sumar("Cami", Rol.CUIDADOR, mio, cami)
+        servidor.sinSenal = true
+        mio.cambiarRol("Cami", Rol.DUENO)
+        mio.sincronizar()
+        // Sigue anotado aunque se cierre la app.
+        val otro = telefono(c)
+        servidor.sinSenal = false
+        val persona = otro.de("Cami").id
+        var rol: String? = null
+        servidor.alSincronizar = { rol = servidor.miembros.values.first { it.first == persona }.second }
+        otro.sincronizar()
+        assertEquals("dueno", rol)
+        cami.sincronizar()
+        assertTrue(cami.soyDueno)
+    }
+
+    @Test fun quienTodaviaNoEntraLoHaceConSuRolNuevo() {
+        manada()
+        val r = leo.guardar(Tipo.PERSONA, datos("nombre" to "Vale", "rol" to Rol.CUIDADOR.clave))!!
+        val i = leo.invitar(Persona(r))
+        leo.cambiarRol("Vale", Rol.VETERINARIA)
+        leo.sincronizar()
+        val vale = telefono()
+        vale.entrar(i)
+        assertEquals(Rol.VETERINARIA, vale.yo!!.rol)
+        assertEquals("veterinaria", servidor.miembros.values.first { it.first == r.id }.second)
+    }
+
+    @Test fun quienFueSacadoEInvitadoDeNuevoEntraAunqueSuTelefonoNoLoSepa() {
+        manada()
+        leo.borrar(leo.de("Cami").id)
+        leo.sincronizar()
+        sumar("Cami", Rol.DUENO, leo, cami)
+        assertTrue(cami.soyDueno)
+    }
+
     @Test fun nadieUsaPorErrorLaInvitacionDeOtro() {
         manada()
         val i = leo.invitar(Persona(leo.guardar(Tipo.PERSONA, datos("nombre" to "Vale", "rol" to "dueno"))!!))

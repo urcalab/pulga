@@ -158,6 +158,14 @@ test('con un teléfono nuevo, el anterior de esa persona deja de entrar', async 
   assert.equal((await sync({ ...b, token })).estado, 200)
 })
 
+test('volver a mostrar el QR no anula el anterior, y al entrar se gastan todos', async () => {
+  const a = await dueno()
+  const [persona, uno, dos] = [randomUUID(), secreto(), secreto()]
+  for (const codigo of [uno, dos]) await en(a, 'POST', '/invitaciones', { codigo, persona, rol: 'dueno' })
+  assert.equal((await entrar(a, uno, secreto())).estado, 200)
+  assert.equal((await entrar(a, dos, secreto())).estado, 410)
+})
+
 test('una invitación vencida no entra', async () => {
   const a = await dueno()
   const codigo = secreto()
@@ -177,6 +185,39 @@ test('solo un dueño invita y saca; al que sacan deja de recibir', async () => {
   assert.equal((await en(a, 'DELETE', `/miembros/${c.persona}`)).estado, 200)
   assert.equal((await sync(c)).estado, 401)
   assert.equal((await sync(v)).estado, 200)
+})
+
+test('un dueño cambia el rol de los demás, y lo ya escrito conserva el que tenía', async () => {
+  const a = await dueno()
+  const [b, c] = [await sumar(a, 'dueno'), await sumar(a, 'cuidador')]
+  const rol = (quien, a_quien, rol) => en(quien, 'POST', `/miembros/${a_quien.persona}`, { rol })
+  await sync(a, [reg('carnet', undefined, true), reg('rutina')])
+  await sync(c, [reg('de antes')])
+  const { hasta } = await sync(c)
+
+  assert.equal((await rol(c, c, 'dueno')).estado, 403)
+  assert.equal((await rol(a, c, 'dueno')).estado, 200)
+  // Ahora sí le llega la foto que no podía ver, aunque estuviera al día.
+  const r = await sync(c, [reg('de ahora')], hasta)
+  assert.equal(r.rol, 'dueno')
+  assert.deepEqual(r.registros.map((x) => x.contenido).sort(), ['carnet', 'de ahora'])
+  const roles = Object.fromEntries((await sync(b)).registros.map((x) => [x.contenido, x.rol]))
+  assert.deepEqual(roles, { carnet: 'dueno', rutina: 'dueno', 'de antes': 'cuidador', 'de ahora': 'dueno' })
+
+  // Nadie cambia el suyo, así que siempre queda un dueño.
+  assert.equal((await rol(a, a, 'cuidador')).estado, 400)
+  assert.equal((await rol(a, c, 'jefe')).estado, 400)
+  assert.equal((await rol(c, a, 'cuidador')).estado, 200)
+  assert.equal((await rol(a, c, 'cuidador')).estado, 403)
+  assert.deepEqual((await sync(a)).registros.map((x) => x.contenido).includes('carnet'), false)
+})
+
+test('quien no ha usado su invitación entra con el rol nuevo', async () => {
+  const a = await dueno()
+  const [codigo, persona, token] = [secreto(), randomUUID(), secreto()]
+  await en(a, 'POST', '/invitaciones', { codigo, persona, rol: 'cuidador' })
+  assert.equal((await en(a, 'POST', `/miembros/${persona}`, { rol: 'veterinaria' })).estado, 200)
+  assert.equal((await entrar(a, codigo, token)).rol, 'veterinaria')
 })
 
 test('una manada no se puede leer ni tomar desde otra', async () => {

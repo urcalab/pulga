@@ -120,11 +120,18 @@ struct Entrar: View {
   let alEntrar: (Invitacion) -> Void
   @Environment(\.dismiss) private var cerrar
   @State private var enlace = ""
+  @State private var escaneando = false
 
   var body: some View {
     let invitacion = Invitacion(enlace)
     NavigationStack {
       Form {
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+          Section {
+            Button("Escanear código QR", systemImage: "qrcode.viewfinder") { escaneando = true }
+          }
+          .listRowBackground(Color.suave)
+        }
         Section {
           TextField("Pega aquí el enlace", text: $enlace, axis: .vertical)
             .lineLimit(1...3).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -132,7 +139,7 @@ struct Entrar: View {
           Text(
             enlace.oNada != nil && invitacion == nil
               ? "Ese enlace no es una invitación de Pulga, o está incompleto."
-              : "Si te mostraron un código QR, apúntale con la cámara del teléfono. Si te mandaron un enlace, tócalo o pégalo aquí."
+              : "Si te mandaron un enlace, tócalo o pégalo aquí."
           )
         }
         .listRowBackground(Color.suave)
@@ -151,6 +158,12 @@ struct Entrar: View {
       }
     }
     .presentationDetents([.medium, .large])
+    .fullScreenCover(isPresented: $escaneando) {
+      EscanearInvitacion {
+        cerrar()
+        alEntrar($0)
+      }
+    }
   }
 }
 

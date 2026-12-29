@@ -108,6 +108,14 @@ class Hogar(
     /** Una por causa: si algo se corrige antes de salir, va solo lo último. */
     fun contar(n: Novedad) { novedades = novedades.filter { it.id != n.id } + n }
 
+    /** Las fotos de documentos, que un cuidador no recibe. */
+    fun olvidarPrivados(): Boolean {
+        val ids = registros.values.filter { it.tipo == Tipo.FOTO }.map { it.id }.toSet()
+        registros -= ids
+        pendientes -= ids
+        return ids.isNotEmpty()
+    }
+
     fun porSubir() = pendientes.sorted().mapNotNull { registros[it] }
 
     /** Si algo cambió mientras se subía, sigue pendiente. */

@@ -54,7 +54,7 @@ fun meInvitaron(act: MainActivity) {
         campo(
             "Pega aquí el enlace", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
             varias = true) { enlace = it }
-        pie("Si te mostraron un código QR, apúntale con la cámara del teléfono. Si te mandaron un enlace, tócalo o pégalo aquí.")
+        pie("Si te mostraron un código QR, apúntale con la cámara del teléfono y toca el enlace que aparece. Si te mandaron un enlace, tócalo o pégalo aquí.")
         mostrar()
     }
 }
@@ -213,7 +213,7 @@ private fun invitar(act: MainActivity, persona: Persona) {
                 contentDescription = "Código QR de la invitación"
             }, 280, 280, arriba = 8)
             hoja.cuerpo.poner(
-                centrado("Que ${persona.nombre} le apunte con la cámara de su teléfono, o mándale el enlace."), arriba = 8)
+                centrado("Que ${persona.nombre} le apunte con la cámara de su teléfono y toque el aviso que aparece, o mándale el enlace."), arriba = 8)
             hoja.cuerpo.poner(act.boton(act.conIcono(Icono.COMPARTIR, "Mandar enlace")) {
                 act.startActivity(android.content.Intent.createChooser(
                     android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
@@ -235,21 +235,25 @@ private fun editarPersona(act: MainActivity, persona: Persona?) {
     var telefono = persona?.telefono ?: ""
     var rol = persona?.rol ?: Rol.CUIDADOR
     Editor(act, persona?.nombre ?: "Nueva persona", listo = { nombre.isNotBlank() }, guardar = {
-        val d = datos("nombre" to nombre.trim(), "telefono" to telefono.oNada(), "rol" to rol.clave)
+        val d = datos("nombre" to nombre.trim(), "telefono" to telefono.oNada())
+        if (rol != persona?.rol) d.put("rol", rol.clave)
         if (persona == null) d.put("color", p.hogar?.personas?.size ?: 0)
         p.guardar(Tipo.PERSONA, d, persona?.id)
     }).apply {
         campo("Nombre", nombre, NOMBRES) { nombre = it }
         campo("Teléfono", telefono, InputType.TYPE_CLASS_PHONE) { telefono = it }
         pie("El teléfono es para que quien cuide pueda llamarle desde la pantalla de emergencia.")
-        if (persona == null) {
-            // El rol queda fijo al invitar: para cambiarlo, se saca y se agrega de nuevo.
+        if (soyYo) {
+            pie("Tu rol lo puede cambiar otro dueño.")
+        } else {
             var explicacion: android.widget.TextView? = null
             elegir("Rol", Rol.entries.map { it.nombre to it }, rol) {
                 rol = it
                 explicacion?.text = it.explicacion
             }
             explicacion = pie(rol.explicacion)
+        }
+        if (persona == null) {
             pie("Después de guardar, toca «Invitar» para que entre desde su teléfono.")
         } else if (!soyYo) {
             borrado(

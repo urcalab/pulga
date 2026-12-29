@@ -146,6 +146,16 @@ struct Hogar: Identifiable, Equatable {
 
   // MARK: Sincronizar
 
+  /// Las fotos de documentos, que un cuidador no recibe.
+  var tienePrivados: Bool { registros.values.contains { $0.tipo == Tipo.foto } }
+
+  mutating func olvidarPrivados() {
+    for (id, r) in registros where r.tipo == Tipo.foto {
+      registros[id] = nil
+      pendientes.remove(id)
+    }
+  }
+
   /// Lo próximo por subir, sin pasarse de lo que acepta el servidor por pedido.
   func lote(_ cifrado: Cifrado) -> [(registro: Registro, contenido: String)] {
     var salida: [(Registro, String)] = []

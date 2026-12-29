@@ -152,6 +152,7 @@ export class Manada {
           return r
         }
         if (que === 'POST telefono') return this.telefono(yo, cuerpo)
+        if (que === 'POST miembros') return this.cambiarRol(yo, cual, cuerpo)
         if (que === 'DELETE miembros') return this.sacar(yo, cual, manada)
         throw new Falla(404, 'no-existe')
       })
@@ -274,8 +275,8 @@ export class Manada {
     exigir(yo.rol === 'dueno', 403, 'solo-duenos')
     exigir(h.codigo && esId(persona) && ROLES.includes(rol), 400, 'invalido')
     const ahora = Date.now()
-    // Una invitación nueva deja sin efecto la anterior de esa persona.
-    this.sql('DELETE FROM invitaciones WHERE vence < ? OR persona = ?', ahora, persona)
+    // La anterior sigue sirviendo: el enlace que ya se mandó no se pierde por volver a mostrar el QR.
+    this.sql('DELETE FROM invitaciones WHERE vence < ?', ahora)
     this.sql('INSERT INTO invitaciones VALUES (?, ?, ?, ?)', h.codigo, persona, rol, ahora + SEMANA)
     return responder({ vence: ahora + SEMANA })
   }
@@ -285,6 +286,7 @@ export class Manada {
     const [inv] = this.sql(
       'DELETE FROM invitaciones WHERE codigo = ? AND vence >= ? RETURNING persona, rol', h.codigo, Date.now())
     if (inv) {
+      this.sql('DELETE FROM invitaciones WHERE persona = ?', inv.persona)
       // Un teléfono por persona: con uno nuevo, el perdido o vendido deja de entrar.
       this.sql('DELETE FROM miembros WHERE persona = ?', inv.persona)
       this.sql('DELETE FROM telefonos WHERE persona = ?', inv.persona)
@@ -332,6 +334,24 @@ export class Manada {
       `SELECT id, autor, rol, contenido FROM registros WHERE seq > ? AND seq <= ? AND ${visible} ORDER BY seq`,
       desde, hasta, yo.rol)
     return responder({ registros, hasta, mas: n < pagina.length, rol: yo.rol })
+  }
+
+  /** Lo que esa persona ya escribió conserva el rol que tenía entonces. */
+  cambiarRol(yo, persona, { rol }) {
+    exigir(yo.rol === 'dueno', 403, 'solo-duenos')
+    // Nadie cambia el suyo: así una manada nunca se queda sin dueños.
+    exigir(esId(persona) && persona !== yo.persona && ROLES.includes(rol), 400, 'invalido')
+    const [antes] = this.sql('SELECT rol FROM miembros WHERE persona = ?', persona)
+    this.sql('UPDATE miembros SET rol = ? WHERE persona = ?', rol, persona)
+    // Puede que todavía no haya usado su invitación.
+    this.sql('UPDATE invitaciones SET rol = ? WHERE persona = ?', rol, persona)
+    if (antes?.rol === 'cuidador' && rol !== 'cuidador') {
+      // Lo que no podía ver quedó atrás de lo que ya recibió: vuelve a la fila para que le llegue.
+      for (const { id, autor } of this.sql('SELECT id, autor FROM registros WHERE privado = 1 ORDER BY seq')) {
+        this.sql('UPDATE registros SET seq = (SELECT MAX(seq) + 1 FROM registros) WHERE id = ? AND autor = ?', id, autor)
+      }
+    }
+    return responder({})
   }
 
   /** Un dueño saca a cualquiera; los demás solo pueden irse. */

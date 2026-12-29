@@ -155,15 +155,26 @@ class MainActivity : Activity() {
 
     /** Único camino para una invitación, venga del QR, de un enlace o pegada. */
     private fun recibir(i: Intent?) {
-        val invitacion = Invitacion.leer(i?.data?.toString()) ?: return
+        val enlace = i?.data?.toString() ?: return
         // Al recrear la pantalla no hay que volver a usarla.
-        i?.data = null
+        i.data = null
+        val invitacion = Invitacion.leer(enlace) ?: return avisar(
+            "No se pudo entrar",
+            "El enlace no es una invitación de Pulga, o llegó incompleto. Pide que te lo manden de nuevo.")
         entrar(invitacion)
     }
 
+    /** Con mala señal entrar tarda, y sin mostrarlo parece que el QR no hizo nada. */
+    private var llegando: android.app.AlertDialog? = null
+
     fun entrar(i: Invitacion) {
+        // Es fácil tocar dos veces el aviso de la cámara.
+        if (llegando != null) return
         hojas.toList().forEach { it.dismiss() }
+        llegando = android.app.AlertDialog.Builder(this).setMessage("Entrando a la manada").setCancelable(false).show()
         telefono.pedir({ pulga.entrar(i) }) { _, problema ->
+            if (!isDestroyed) llegando?.dismiss()
+            llegando = null
             if (problema != null) return@pedir avisar("No se pudo entrar", problema.message)
             val m = pulga.hogar?.mascota?.nombre ?: "tu mascota"
             val yo = pulga.yo

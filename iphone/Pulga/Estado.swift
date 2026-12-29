@@ -137,6 +137,10 @@ enum Conexion { case alDia, sinConexion, lleno }
       {
         h.contar(n)
       }
+      if tipo == Tipo.persona, let antes, h.enlace?.creada == true {
+        let rol = Persona(r: r).rol
+        if rol != Persona(r: antes).rol { h.enlace?.porRol[r.id] = rol.rawValue }
+      }
       return r
     }
   }
@@ -302,6 +306,7 @@ enum Conexion { case alDia, sinConexion, lleno }
   private func sincronizar(_ id: String) async throws {
     var falta = true
     while falta {
+      try await cambiarRoles(id)
       guard let h = hogares.first(where: { $0.id == id }), let e = h.enlace, e.creada, !e.fuera,
         let cifrado = Cifrado(clave: e.clave, hogar: id)
       else { return }
@@ -342,8 +347,10 @@ enum Conexion { case alDia, sinConexion, lleno }
         return (registro, autor, Rol(j["rol"] as? String))
       }
       let hasta = r.json["hasta"] as? Int ?? e.hasta
+      // Si le cambiaron el rol, lo que ya no le toca ver sale de su teléfono.
+      let soloCuida = r.json["rol"] as? String == Rol.cuidador.rawValue
       var repetidas: [Novedad] = []
-      if !lote.isEmpty || hasta != e.hasta || !novedades.isEmpty {
+      if !lote.isEmpty || hasta != e.hasta || !novedades.isEmpty || (soloCuida && h.tienePrivados) {
         cambiar(id) { h in
           h.subidos(lote.map(\.registro))
           h.novedades.removeAll { novedades.contains($0) }
@@ -354,6 +361,7 @@ enum Conexion { case alDia, sinConexion, lleno }
               h.contar(n)
             }
           }
+          if soloCuida { h.olvidarPrivados() }
           h.enlace?.hasta = hasta
         }
       }
@@ -459,6 +467,21 @@ enum Conexion { case alDia, sinConexion, lleno }
     }
   }
 
+  /// Va antes que los datos: si la persona se entera primero por ellos, lo que haga mientras
+  /// tanto llega con su rol anterior y los demás teléfonos no se lo aceptan.
+  private func cambiarRoles(_ id: String) async throws {
+    while let e = hogares.first(where: { $0.id == id })?.enlace, e.creada, !e.fuera,
+      let (persona, rol) = e.porRol.first
+    {
+      let r = try await red.pedir(
+        "POST", "manadas/\(id)/miembros/\(persona)", token: e.token, ["rol": rol])
+      // Lo sacaron de la manada: se entera al pedir los datos.
+      if r.estado == 401 { return }
+      guard [200, 403].contains(r.estado) else { throw Problema.sinConexion }
+      cambiar(id) { if $0.enlace?.porRol[persona] == rol { $0.enlace?.porRol[persona] = nil } }
+    }
+  }
+
   private func sacarPendientes(_ id: String) async throws {
     while let e = hogares.first(where: { $0.id == id })?.enlace, let persona = e.porSacar.first {
       let r = try await red.pedir("DELETE", "manadas/\(id)/miembros/\(persona)", token: e.token, nil)
@@ -493,8 +516,10 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   /// Entra a una manada con el enlace que mandó un dueño.
   func entrar(_ i: Invitacion) async throws {
-    let previo = hogares.first { $0.id == i.hogar }
-    if let previo, previo.enlace?.fuera != true {
+    func previo() -> Hogar? { hogares.first { $0.id == i.hogar && $0.enlace?.fuera != true } }
+    // Quizás lo sacaron para invitarlo de nuevo y este teléfono todavía no lo sabe.
+    if previo() != nil { await sincronizar() }
+    if let previo = previo() {
       let m = previo.mascota?.nombre ?? "esta mascota"
       throw Problema("Ya estás en la manada de \(m). Si el enlace es para otra persona, ábrelo en su teléfono.")
     }

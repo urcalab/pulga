@@ -29,7 +29,12 @@ después del `#`, así que el navegador nunca la manda al servidor.
 | Cuidador/a | Todo menos fotos de documentos | Marca lo que hace y suma fotos a los paseos |
 | Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios |
 
-Cada persona usa un solo teléfono: una invitación nueva desconecta el anterior.
+Cada persona usa un solo teléfono: al entrar con otro, el anterior se desconecta. Se puede invitar
+varias veces a la misma persona y sirven todos los enlaces, hasta que entra con uno.
+
+Un dueño le cambia el rol a cualquiera menos a sí mismo, así siempre queda uno. El rol está en
+la ficha de la persona y en el servidor, que marca con él lo que cada quien escribe; por eso el
+teléfono avisa primero al servidor (`POST /miembros/<persona>`) y después manda la ficha.
 Al irse la última persona se borra todo lo del servidor.
 
 ## Las fotos de los paseos

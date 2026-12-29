@@ -71,13 +71,21 @@ struct Raiz: View {
   @State private var vuelta = 0
   @State private var mensaje: Mensaje?
   @State private var entrando = false
+  /// Con mala señal entrar tarda, y sin mostrarlo parece que el QR no hizo nada.
+  @State private var llegando = false
   @State private var creando = false
 
   var body: some View {
     @Bindable var pulga = pulga
     contenido
       .id(vuelta)
-      .onOpenURL { if let i = Invitacion($0.absoluteString) { recibir(i) } }
+      .overlay {
+        if llegando {
+          ProgressView("Entrando a la manada")
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(.white)
+        }
+      }
+      .onOpenURL { recibir(Invitacion($0.absoluteString)) }
       .sheet(isPresented: $entrando) { Entrar(alEntrar: recibir) }
       .sheet(isPresented: $creando) {
         CrearMascota {
@@ -150,13 +158,22 @@ struct Raiz: View {
   }
 
   /// Único camino para una invitación, venga del QR, de un enlace o pegada.
-  private func recibir(_ i: Invitacion) {
+  private func recibir(_ i: Invitacion?) {
+    // Es fácil tocar dos veces el aviso de la cámara.
+    guard !llegando else { return }
+    llegando = true
+    // Un aviso que quedó abierto taparía el resultado de esta.
+    mensaje = nil
     creando = false
     entrando = false
     vuelta += 1
     Task {
       let nuevo: Mensaje
       do {
+        guard let i else {
+          throw Problema(
+            "El enlace no es una invitación de Pulga, o llegó incompleto. Pide que te lo manden de nuevo.")
+        }
         try await pulga.entrar(i)
         let m = pulga.hogar?.mascota?.nombre ?? "tu mascota"
         let yo = pulga.yo
@@ -173,6 +190,7 @@ struct Raiz: View {
       }
       // iOS no muestra un mensaje mientras se está cerrando una hoja.
       try? await Task.sleep(for: .milliseconds(600))
+      llegando = false
       mensaje = nuevo
     }
   }

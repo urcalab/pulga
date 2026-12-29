@@ -157,7 +157,9 @@ private struct Invitar: View {
           if let enlace, let qr {
             Image(uiImage: qr).interpolation(.none).resizable().scaledToFit()
               .frame(maxWidth: 260).accessibilityLabel("Código QR de la invitación")
-            Text("Que \(persona.nombre) le apunte con la cámara de su teléfono, o mándale el enlace.")
+            Text(
+              "Que \(persona.nombre) le apunte con la cámara de su teléfono y toque el aviso que aparece, o mándale el enlace."
+            )
               .multilineTextAlignment(.center)
             ShareLink(item: enlace) {
               Label("Mandar enlace", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
@@ -238,8 +240,10 @@ private struct EditorPersona: View {
       } footer: {
         Text("El teléfono es para que quien cuide pueda llamarle desde la pantalla de emergencia.")
       }
-      // El rol queda fijo al invitar: para cambiarlo, se saca y se agrega de nuevo.
-      if p == nil {
+      if soyYo {
+        Text("Tu rol lo puede cambiar otro dueño.")
+          .foregroundStyle(Color.gris).listRowBackground(Color.white)
+      } else {
         Section {
           Picker("Rol", selection: $rol) {
             ForEach([Rol.dueno, .cuidador, .veterinaria], id: \.self) { Text($0.nombre) }
@@ -248,6 +252,8 @@ private struct EditorPersona: View {
         } footer: {
           Text(rol.explicacion)
         }
+      }
+      if p == nil {
         Text("Después de guardar, toca «Invitar» para que entre desde su teléfono.")
           .foregroundStyle(Color.gris).listRowBackground(Color.white)
       }
@@ -257,8 +263,8 @@ private struct EditorPersona: View {
   private func guardar() {
     var datos: Datos = [
       "nombre": .texto(nombre.recortado), "telefono": Valor(telefono.oNada),
-      "rol": .texto(rol.rawValue),
     ]
+    if rol != p?.rol { datos["rol"] = .texto(rol.rawValue) }
     if p == nil { datos["color"] = .entero(pulga.hogar?.personas.count ?? 0) }
     pulga.guardar(Tipo.persona, datos, id: p?.id)
   }

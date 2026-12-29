@@ -13,6 +13,8 @@ struct Enlace: Equatable {
   var hasta = 0
   /// Personas borradas a las que falta cortarles el acceso.
   var porSacar: [String] = []
+  /// Persona → rol nuevo que falta contarle al servidor.
+  var porRol: [String: String] = [:]
   /// Fotos borradas que falta borrar del servidor.
   var fotosPorBorrar: [String] = []
   /// Alguien sacó a este teléfono de la manada.
@@ -40,6 +42,7 @@ struct Enlace: Equatable {
     hasta = j["version"] as? Int == 2 ? j["hasta"] as? Int ?? 0 : 0
     fotosPorBorrar = j["fotosPorBorrar"] as? [String] ?? []
     porSacar = j["porSacar"] as? [String] ?? []
+    porRol = j["porRol"] as? [String: String] ?? [:]
     fuera = j["fuera"] as? Bool ?? false
     push = j["push"] as? String
   }
@@ -47,7 +50,7 @@ struct Enlace: Equatable {
   var json: [String: Any] {
     var j: [String: Any] = [
       "version": 2, "token": token, "clave": clave, "creada": creada, "hasta": hasta,
-      "porSacar": porSacar, "fotosPorBorrar": fotosPorBorrar, "fuera": fuera,
+      "porSacar": porSacar, "porRol": porRol, "fotosPorBorrar": fotosPorBorrar, "fuera": fuera,
     ]
     j["push"] = push
     return j

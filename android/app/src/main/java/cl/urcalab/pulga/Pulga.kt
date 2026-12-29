@@ -127,6 +127,11 @@ class Pulga(
         val r = h.guardar(tipo, cambios, id, ajustes.equipo, ahora())
         val yo = yoEn(h)
         if (h.enlace?.creada == true && yo != null) h.novedad(r, antes, yo, ahora())?.let(h::contar)
+        val e = h.enlace
+        if (tipo == Tipo.PERSONA && antes != null && e?.creada == true) {
+            val rol = Persona(r).rol
+            if (rol != Persona(antes).rol) e.porRol += r.id to rol.clave
+        }
         cambio(h)
         servicios.sincronizarPronto()
         return r
@@ -284,10 +289,13 @@ class Pulga(
 
     private fun sincronizar(id: String, red: Red) {
         while (true) {
+            cambiarRoles(id, red)
             val t = servicios.enPrincipal {
                 val h = hogares.find { it.id == id }
                 val e = h?.enlace
-                if (h == null || e == null || !e.creada || e.fuera) null else Turno(h, e, h.porSubir(), h.novedades.takeLast(20))
+                if (h == null || e == null || !e.creada || e.fuera) null
+                // Un rol que se cambió recién espera a que el servidor lo sepa.
+                else Turno(h, e, h.porSubir().filter { it.id !in e.porRol }, h.novedades.takeLast(20))
             } ?: return
             val cifrado = Cifrado(t.e.clave, id)
             val lote = ArrayList<Registro>()
@@ -330,8 +338,10 @@ class Pulga(
                 }
                 repetidas.forEach { t.h.contar(it); servicios.avisar(it) }
                 t.e.hasta = hasta
+                // Si le cambiaron el rol, lo que ya no le toca ver sale de su teléfono.
+                val olvido = r.json.optString("rol") == Rol.CUIDADOR.clave && t.h.olvidarPrivados()
                 // Si lo quitaron del teléfono mientras tanto, no hay que revivirlo.
-                if ((lote.isNotEmpty() || hasta != desde || t.novedades.isNotEmpty()) && t.h in hogares) cambio(t.h)
+                if ((lote.isNotEmpty() || hasta != desde || t.novedades.isNotEmpty() || olvido) && t.h in hogares) cambio(t.h)
                 repetidas.isNotEmpty() || (lote.isNotEmpty() && t.h.pendientes.isNotEmpty())
             }
             if (!r.json.optBoolean("mas") && !quedan) {
@@ -387,6 +397,29 @@ class Pulga(
             if (r.estado != 200 && r.estado != 403) throw IOException("${r.estado}")
             servicios.enPrincipal {
                 e.fotosPorBorrar -= id
+                if (h in hogares) cambio(h)
+            }
+        }
+    }
+
+    /**
+     * Va antes que los datos: si la persona se entera primero por ellos, lo que haga mientras tanto
+     * llega con su rol anterior y los demás teléfonos no se lo aceptan.
+     */
+    private fun cambiarRoles(id: String, red: Red) {
+        while (true) {
+            val (h, e, cambio) = servicios.enPrincipal {
+                val h = hogares.find { it.id == id }
+                val e = h?.enlace?.takeIf { it.creada && !it.fuera }
+                e?.porRol?.entries?.firstOrNull()?.let { Triple(h, e, it.key to it.value) }
+            } ?: return
+            val (persona, rol) = cambio
+            val r = red.pedir("POST", "manadas/$id/miembros/$persona", e.token, datos("rol" to rol))
+            // Lo sacaron de la manada: se entera al pedir los datos.
+            if (r.estado == 401) return
+            if (r.estado != 200 && r.estado != 403) throw IOException("${r.estado}")
+            servicios.enPrincipal {
+                if (e.porRol[persona] == rol) e.porRol -= persona
                 if (h in hogares) cambio(h)
             }
         }
@@ -487,9 +520,11 @@ class Pulga(
 
     /** Entra a una manada con el enlace que mandó un dueño. */
     fun entrar(i: Invitacion): Unit = conRed {
+        fun previo() = hogares.find { it.id == i.hogar && it.enlace?.fuera != true }
+        // Quizás lo sacaron para invitarlo de nuevo y este teléfono todavía no lo sabe.
+        if (servicios.enPrincipal { previo() } != null) sincronizar()
         servicios.enPrincipal {
-            val previo = hogares.find { it.id == i.hogar }
-            if (previo != null && previo.enlace?.fuera != true) {
+            previo()?.let { previo ->
                 val m = previo.mascota?.nombre ?: "esta mascota"
                 throw Problema("Ya estás en la manada de $m. Si el enlace es para otra persona, ábrelo en su teléfono.")
             }

@@ -84,6 +84,22 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
       invitaciones[c["codigo"] as! String] = (c["persona"] as! String, c["rol"] as! String)
       return ok()
     }
+    if p[1] == "miembros", metodo == "POST" {
+      if yo.rol != "dueno" { return no(403) }
+      let rol = c["rol"] as! String
+      let antes = miembros.values.first { $0.persona == p[2] }?.rol
+      miembros = miembros.mapValues { $0.persona == p[2] ? (p[2], rol) : $0 }
+      invitaciones = invitaciones.mapValues { $0.persona == p[2] ? (p[2], rol) : $0 }
+      if antes == "cuidador", rol != "cuidador" {
+        for f in filas where f.privado {
+          let seq = filas.map(\.seq).max()! + 1
+          filas.removeAll { $0.id == f.id && $0.autor == f.autor }
+          filas.append(
+            Fila(id: f.id, autor: f.autor, rol: f.rol, contenido: f.contenido, privado: true, seq: seq))
+        }
+      }
+      return ok()
+    }
     if p[1] == "miembros" {
       miembros = miembros.filter { $0.value.persona != p[2] }
       return ok()
@@ -113,6 +129,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
       "registros": pagina.map {
         ["id": $0.id, "autor": $0.autor, "rol": $0.rol, "contenido": $0.contenido]
       }, "hasta": pagina.last?.seq ?? c["desde"]!, "mas": nuevas.count > 3,
+      "rol": yo.rol,
     ])
   }
 }
@@ -588,6 +605,85 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     try await sumar("Cami", .cuidador, t.leo, t.cami)
     XCTAssertEqual(t.cami.yo?.nombre, "Cami")
     XCTAssertEqual(t.cami.hogares.count, 1)
+  }
+
+  private func persona(_ nombre: String, _ p: Pulga) -> Persona {
+    p.hogar!.personas.first { $0.nombre == nombre }!
+  }
+  private func cambiarRol(_ nombre: String, _ rol: Rol, _ p: Pulga) {
+    p.guardar(Tipo.persona, ["rol": .texto(rol.rawValue)], id: persona(nombre, p).id)
+  }
+  private func documentos(_ p: Pulga) -> Int { p.hogar!.todos.filter { $0.tipo == Tipo.foto }.count }
+
+  func testUnDuenoCambiaElRolDeAlguienYValeEnTodosLosTelefonos() async throws {
+    let t = try await conManada()
+    t.leo.guardar(Tipo.foto, ["jpg": "carnet"])
+    await t.leo.sincronizar()
+    await t.cami.sincronizar()
+    XCTAssertEqual(documentos(t.cami), 0)
+
+    cambiarRol("Cami", .dueno, t.leo)
+    await t.leo.sincronizar()
+    await t.cami.sincronizar()
+    XCTAssertTrue(t.cami.soyDueno)
+    // Le llega lo que antes no podía ver, y lo que cambia vale para los demás.
+    XCTAssertEqual(documentos(t.cami), 1)
+    t.cami.guardar(Tipo.rutina, ["titulo": "Brunch"], id: t.cami.hogar!.rutinas[0].id)
+    await t.cami.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.rutinas[0].titulo, "Brunch")
+
+    cambiarRol("Cami", .cuidador, t.ema)
+    await t.ema.sincronizar()
+    await t.cami.sincronizar()
+    XCTAssertFalse(t.cami.soyDueno)
+    XCTAssertEqual(documentos(t.cami), 0)
+    t.cami.guardar(Tipo.rutina, ["titulo": "Once"], id: t.cami.hogar!.rutinas[0].id)
+    await t.cami.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(t.ema.hogar!.rutinas[0].titulo, "Brunch")
+  }
+
+  func testElRolNuevoLlegaAlServidorAntesQueALosTelefonos() async throws {
+    let (a, cami) = (almacen(), telefono())
+    let leo = telefono(a)
+    leo.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    try await sumar("Cami", .cuidador, leo, cami)
+    servidor.sinSenal = true
+    cambiarRol("Cami", .dueno, leo)
+    await leo.sincronizar()
+    // Sigue anotado aunque se cierre la app.
+    let otro = telefono(a)
+    servidor.sinSenal = false
+    let id = persona("Cami", otro).id
+    var rol: String?
+    servidor.alSincronizar = { [servidor] in
+      rol = servidor.miembros.values.first { $0.persona == id }?.rol
+    }
+    await otro.sincronizar()
+    XCTAssertEqual(rol, "dueno")
+    await cami.sincronizar()
+    XCTAssertTrue(cami.soyDueno)
+  }
+
+  func testQuienTodaviaNoEntraLoHaceConSuRolNuevo() async throws {
+    let t = try await conManada()
+    let r = t.leo.guardar(Tipo.persona, ["nombre": "Vale", "rol": "cuidador"])!
+    let i = try await t.leo.invitar(Persona(r: r))
+    cambiarRol("Vale", .veterinaria, t.leo)
+    await t.leo.sincronizar()
+    let vale = telefono()
+    try await vale.entrar(i)
+    XCTAssertEqual(vale.yo?.rol, .veterinaria)
+    XCTAssertEqual(servidor.miembros.values.first { $0.persona == r.id }?.rol, "veterinaria")
+  }
+
+  func testQuienFueSacadoEInvitadoDeNuevoEntraAunqueSuTelefonoNoLoSepa() async throws {
+    let t = try await conManada()
+    t.leo.borrar(persona("Cami", t.leo).id)
+    await t.leo.sincronizar()
+    try await sumar("Cami", .dueno, t.leo, t.cami)
+    XCTAssertTrue(t.cami.soyDueno)
   }
 
   func testNadieUsaPorErrorLaInvitacionDeOtro() async throws {

@@ -21,6 +21,8 @@ struct Enlace: Equatable {
   var fuera = false
   /// A dónde el servidor sabe que tiene que mandarle notificaciones.
   var push: String?
+  /// Las personas que ya entraron con su teléfono.
+  var dentro: [String] = []
 
   init() {}
 
@@ -45,12 +47,14 @@ struct Enlace: Equatable {
     porRol = j["porRol"] as? [String: String] ?? [:]
     fuera = j["fuera"] as? Bool ?? false
     push = j["push"] as? String
+    dentro = j["dentro"] as? [String] ?? []
   }
 
   var json: [String: Any] {
     var j: [String: Any] = [
       "version": 2, "token": token, "clave": clave, "creada": creada, "hasta": hasta,
       "porSacar": porSacar, "porRol": porRol, "fotosPorBorrar": fotosPorBorrar, "fuera": fuera,
+      "dentro": dentro,
     ]
     j["push"] = push
     return j

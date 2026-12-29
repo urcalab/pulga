@@ -333,7 +333,9 @@ export class Manada {
     const registros = this.sql(
       `SELECT id, autor, rol, contenido FROM registros WHERE seq > ? AND seq <= ? AND ${visible} ORDER BY seq`,
       desde, hasta, yo.rol)
-    return responder({ registros, hasta, mas: n < pagina.length, rol: yo.rol })
+    // Quiénes ya entraron, para no ofrecer invitarlos otra vez.
+    const dentro = this.sql('SELECT persona FROM miembros ORDER BY persona').map((m) => m.persona)
+    return responder({ registros, hasta, mas: n < pagina.length, rol: yo.rol, dentro })
   }
 
   /** Lo que esa persona ya escribió conserva el rol que tenía entonces. */

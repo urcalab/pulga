@@ -30,12 +30,14 @@ class Enlace(
     var fotosPorBorrar: List<String> = emptyList(),
     /** Persona → rol nuevo que falta contarle al servidor. */
     var porRol: Map<String, String> = emptyMap(),
+    /** Las personas que ya entraron con su teléfono. */
+    var dentro: List<String> = emptyList(),
 ) {
     fun json(): JSONObject = datos(
         "version" to 2, "token" to token, "clave" to clave, "creada" to creada, "hasta" to hasta,
         "porSacar" to JSONArray(porSacar), "fuera" to fuera,
         "push" to push, "fotosPorBorrar" to JSONArray(fotosPorBorrar),
-        "porRol" to JSONObject(porRol))
+        "porRol" to JSONObject(porRol), "dentro" to JSONArray(dentro))
 
     companion object {
         fun leer(j: JSONObject?) = j?.let {
@@ -46,7 +48,8 @@ class Enlace(
                 if (it.optInt("version") == 2) it.optLong("hasta") else 0,
                 it.optJSONArray("porSacar").textos(), it.optBoolean("fuera"),
                 it.opt("push") as? String, it.optJSONArray("fotosPorBorrar").textos(),
-                it.optJSONObject("porRol")?.let { r -> r.keys().asSequence().associateWith(r::getString) } ?: emptyMap())
+                it.optJSONObject("porRol")?.let { r -> r.keys().asSequence().associateWith(r::getString) } ?: emptyMap(),
+                it.optJSONArray("dentro").textos())
         }
     }
 }

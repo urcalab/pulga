@@ -178,6 +178,22 @@ class TelefonosTest {
         assertEquals(1, servidor.fotos.size)
     }
 
+    @Test fun seSabeQuienYaEntro() {
+        manada()
+        leo.sincronizar()
+        fun fuera(p: Pulga) = p.hogar!!.personas.filter { !p.hogar!!.estaDentro(it) }.map { it.nombre }
+        assertEquals(emptyList<String>(), fuera(leo))
+        val vale = leo.guardar(Tipo.PERSONA, datos("nombre" to "Vale", "rol" to "veterinaria"))!!
+        leo.invitar(Persona(vale))
+        ema.sincronizar()
+        assertEquals(listOf("Vale"), fuera(leo))
+        assertEquals(listOf("Vale"), fuera(ema))
+        // Quien quitó la mascota de su teléfono necesita otra invitación.
+        servidor.miembros.values.removeIf { it.second == "cuidador" }
+        leo.sincronizar()
+        assertEquals(listOf("Cami", "Vale"), fuera(leo))
+    }
+
     // Novedades
 
     /** Lo que salió hacia los demás, como lo lee uno de sus teléfonos. */

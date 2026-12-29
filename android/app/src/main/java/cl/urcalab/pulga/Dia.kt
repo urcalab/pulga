@@ -122,7 +122,7 @@ private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
     val toca = t.responsable?.let { if (it.id == p.yo?.id) "te toca a ti" else "le toca a ${it.nombre}" }
     val detalle =
         if (hecha) t.hechos.joinToString("\n") { h.detalle(it) }
-        else listOfNotNull(t.rutina.hora, toca, t.rutina.detalle).joinToString(" · ")
+        else listOfNotNull(t.rutina.hora, "hoy ya pasó".takeIf { t.yaPaso }, toca, t.rutina.detalle).joinToString(" · ")
     renglon(t.rutina.titulo, detalle, act.icono(
         t.rutina.clase.icono, color = if (t.estado == EstadoTarea.ATRASADO) ROJO else TINTA),
         alerta = t.estado == EstadoTarea.ATRASADO

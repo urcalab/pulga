@@ -24,7 +24,7 @@ struct Aviso: Equatable {
       if rol == .veterinaria { continue }
       if rol != .cuidador { salud += deSalud(hogar, nombre) }
       for i in 0..<14 {
-        for t in hogar.tareas(ahora.mas(dias: i), ahora: ahora) where t.estado != .hecho {
+        for t in hogar.tareas(ahora.mas(dias: i), ahora: ahora) where t.falta {
           // Con turno, suena solo donde corresponde. Sin turno, a todos.
           let ajeno = t.responsable.flatMap { $0.id == yo ? nil : $0 }
           if ajeno != nil, rol != .dueno { continue }

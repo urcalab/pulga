@@ -57,6 +57,9 @@ class Hogar(
 
     fun persona(id: String?) = this[id]?.takeIf { it.tipo == Tipo.PERSONA }?.let(::Persona)
 
+    /** Si ya entró a la manada con su teléfono. */
+    fun estaDentro(p: Persona) = enlace?.dentro.orEmpty().contains(p.id)
+
     /** Al editar conserva los campos que no se tocan; un nulo borra el campo. */
     fun guardar(
         tipo: String, cambios: JSONObject, id: String? = null, equipo: String, ahora: Long,

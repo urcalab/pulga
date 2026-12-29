@@ -116,11 +116,13 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     avisos += c["avisos"] as! [[String: String]]
     for x in c["cambios"] as! [[String: Any]] {
       let id = x["id"] as! String
+      // Antes de reemplazar: si era la última, su número no se repite.
+      let seq = (filas.map(\.seq).max() ?? 0) + 1
       filas.removeAll { $0.id == id && $0.autor == yo.persona }
       filas.append(
         Fila(
           id: id, autor: yo.persona, rol: yo.rol, contenido: x["contenido"] as! String,
-          privado: x["privado"] as! Bool, seq: (filas.map(\.seq).max() ?? 0) + 1))
+          privado: x["privado"] as! Bool, seq: seq))
     }
     let nuevas = filas.filter { $0.seq > c["desde"] as! Int && (!$0.privado || yo.rol != "cuidador") }
     // Páginas chicas a propósito.
@@ -129,7 +131,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
       "registros": pagina.map {
         ["id": $0.id, "autor": $0.autor, "rol": $0.rol, "contenido": $0.contenido]
       }, "hasta": pagina.last?.seq ?? c["desde"]!, "mas": nuevas.count > 3,
-      "rol": yo.rol,
+      "rol": yo.rol, "dentro": miembros.values.map(\.persona).sorted(),
     ])
   }
 }
@@ -174,6 +176,25 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
       try await accion()
       XCTFail("tenía que fallar", line: linea)
     } catch { XCTAssertTrue(error.localizedDescription.contains(texto), "\(error)", line: linea) }
+  }
+
+  func testSeSabeQuienYaEntro() async throws {
+    let t = try await conManada()
+    await t.leo.sincronizar()
+    func fuera(_ p: Pulga) -> [String] {
+      p.hogar!.personas.filter { !p.hogar!.estaDentro($0) }.map(\.nombre)
+    }
+    XCTAssertEqual(fuera(t.leo), [])
+    let r = t.leo.guardar(Tipo.persona, ["nombre": "Vale", "rol": "veterinaria"])!
+    _ = try await t.leo.invitar(Persona(r: r))
+    await t.ema.sincronizar()
+    XCTAssertEqual(fuera(t.leo), ["Vale"])
+    XCTAssertEqual(fuera(t.ema), ["Vale"])
+    // Quien quitó la mascota de su teléfono necesita otra invitación.
+    let cami = servidor.miembros.first { $0.value.rol == "cuidador" }!.key
+    servidor.miembros[cami] = nil
+    await t.leo.sincronizar()
+    XCTAssertEqual(fuera(t.leo), ["Cami", "Vale"])
   }
 
   // MARK: Fotos de paseos

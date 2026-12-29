@@ -158,6 +158,15 @@ test('con un teléfono nuevo, el anterior de esa persona deja de entrar', async 
   assert.equal((await sync({ ...b, token })).estado, 200)
 })
 
+test('se sabe quién ya entró, no quién solo tiene una invitación', async () => {
+  const a = await dueno()
+  const b = await sumar(a, 'cuidador')
+  await en(a, 'POST', '/invitaciones', { codigo: secreto(), persona: randomUUID(), rol: 'dueno' })
+  for (const m of [a, b]) assert.deepEqual((await sync(m)).dentro, [a.persona, b.persona].sort())
+  await en(a, 'DELETE', `/miembros/${b.persona}`)
+  assert.deepEqual((await sync(a)).dentro, [a.persona])
+})
+
 test('volver a mostrar el QR no anula el anterior, y al entrar se gastan todos', async () => {
   const a = await dueno()
   const [persona, uno, dos] = [randomUUID(), secreto(), secreto()]

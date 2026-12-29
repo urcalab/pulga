@@ -28,7 +28,10 @@ enum class EstadoTarea { PENDIENTE, ATRASADO, HECHO }
 class Tarea(
     val rutina: Rutina, val cuando: Long, val hechos: List<Hecho>, val responsable: Persona?,
     val estado: EstadoTarea,
+    /** Se guardó hoy, cuando su hora ya había pasado. Se puede marcar, pero no se reclama. */
+    val yaPaso: Boolean,
 ) {
+    val falta get() = estado != EstadoTarea.HECHO && !yaPaso
     /** Dos personas marcaron la misma comida: probablemente comió dos veces. */
     val repetida get() = rutina.clase != Clase.PASEO && hechos.size > 1
 }
@@ -37,15 +40,18 @@ class Reparto(var comidas: Int = 0, var paseos: Int = 0, var caminado: Long = 0)
 
 fun Hogar.tareas(dia: LocalDate, ahora: Long): List<Tarea> {
     val porRutina = hechos.filter { it.fecha == dia.toString() }.groupBy { it.rutina }
-    return rutinas.filter { it.corre(dia) }.map { r ->
+    return rutinas.mapNotNull { r ->
         val cuando = dia.a(r.hora)
         val hechos = porRutina[r.id].orEmpty().sortedBy { it.inicio }
+        val yaPaso = hechos.isEmpty() && dia == ahora.dia() && cuando < ahora && r.toca(dia) && r.parteDespues(dia)
+        // Lo que se marcó se ve siempre, aunque después le cambien la hora o los días.
+        if (!r.corre(dia) && !yaPaso && hechos.isEmpty()) return@mapNotNull null
         val estado = when {
             hechos.isNotEmpty() -> EstadoTarea.HECHO
-            ahora > cuando + 30 * MINUTO -> EstadoTarea.ATRASADO
+            !yaPaso && ahora > cuando + 30 * MINUTO -> EstadoTarea.ATRASADO
             else -> EstadoTarea.PENDIENTE
         }
-        Tarea(r, cuando, hechos, persona(r.turno(dia.dayOfWeek.value)), estado)
+        Tarea(r, cuando, hechos, persona(r.turno(dia.dayOfWeek.value)), estado, yaPaso)
     }
 }
 
@@ -56,7 +62,7 @@ fun Hogar.extras(dia: LocalDate) =
 /** Lo próximo por hacer, mirando hoy y mañana. */
 fun Hogar.proxima(ahora: Long): Tarea? =
     (0L..1L).firstNotNullOfOrNull { i ->
-        tareas(ahora.dia().plusDays(i), ahora).firstOrNull { it.estado != EstadoTarea.HECHO }
+        tareas(ahora.dia().plusDays(i), ahora).firstOrNull { it.falta }
     }
 
 /** Vacunas, controles y tratamientos por delante o vencidos, ordenados por urgencia. */
@@ -130,7 +136,7 @@ fun planear(hogares: List<Pair<Hogar, String?>>, ahora: Long, desde: Long = ahor
             for (t in hogar.tareas(ahora.dia().plusDays(i), ahora)) {
                 // Con turno, suena solo donde corresponde. Sin turno, a todos.
                 val ajeno = t.responsable?.takeIf { it.id != yo }
-                if (t.estado == EstadoTarea.HECHO || (ajeno != null && rol != Rol.DUENO)) continue
+                if (!t.falta || (ajeno != null && rol != Rol.DUENO)) continue
                 val titulo = when (t.rutina.clase) {
                     Clase.COMIDA -> "$nombre tiene hambre: ${t.rutina.titulo.lowercase()}"
                     Clase.PASEO -> "Hora de pasear a $nombre"
@@ -214,6 +220,9 @@ fun Hogar.cuantasFotos(h: Hecho): String? {
     return if (n == 0) null else if (n == 1) "1 foto" else "$n fotos"
 }
 
-/** Un horario nuevo cuya hora ya pasó parte mañana: si no, aparecería atrasado al guardarlo. */
+/**
+ * Un horario nuevo cuya hora ya pasó parte mañana: si no, aparecería atrasado al guardarlo. Hoy se ve
+ * igual, ver [Tarea.yaPaso].
+ */
 fun primerDia(hora: String, ahora: Long): String =
     ahora.dia().let { if (it.a(hora) < ahora) it.plusDays(1) else it }.toString()

@@ -11,7 +11,10 @@ struct Tarea: Identifiable {
   let hechos: [Hecho]
   let responsable: Persona?
   let estado: Estado
+  /// Se guardó hoy, cuando su hora ya había pasado. Se puede marcar, pero no se reclama.
+  let yaPaso: Bool
   var id: String { rutina.id }
+  var falta: Bool { estado != .hecho && !yaPaso }
 
   /// Dos personas marcaron la misma comida: probablemente comió dos veces.
   var repetida: Bool { rutina.clase != .paseo && hechos.count > 1 }
@@ -28,15 +31,21 @@ extension Hogar {
   func tareas(_ dia: Date, ahora: Date) -> [Tarea] {
     let fecha = dia.iso
     let porRutina = Dictionary(grouping: hechos.filter { $0.fecha == fecha }) { $0.rutina }
-    return rutinas.filter { $0.corre(dia) }.map { r in
+    return rutinas.compactMap { r in
       let cuando = dia.con(hora: r.hora)
       let hechos = (porRutina[r.id] ?? []).sorted { $0.inicio < $1.inicio }
+      let yaPaso =
+        hechos.isEmpty && fecha == ahora.iso && cuando < ahora && r.toca(dia)
+        && r.parteDespues(de: dia)
+      // Lo que se marcó se ve siempre, aunque después le cambien la hora o los días.
+      guard r.corre(dia) || yaPaso || !hechos.isEmpty else { return nil }
       let estado: Estado =
         !hechos.isEmpty
-        ? .hecho : ahora > cuando.minutos(Tarea.margenAtraso) ? .atrasado : .pendiente
+        ? .hecho
+        : !yaPaso && ahora > cuando.minutos(Tarea.margenAtraso) ? .atrasado : .pendiente
       return Tarea(
         rutina: r, cuando: cuando, hechos: hechos,
-        responsable: persona(r.turnos["\(dia.diaDeSemana)"]), estado: estado)
+        responsable: persona(r.turnos["\(dia.diaDeSemana)"]), estado: estado, yaPaso: yaPaso)
     }
   }
 
@@ -49,7 +58,7 @@ extension Hogar {
   /// Lo próximo por hacer, mirando hoy y mañana.
   func proxima(ahora: Date) -> Tarea? {
     (0..<2).lazy.flatMap { tareas(ahora.mas(dias: $0), ahora: ahora) }
-      .first { $0.estado != .hecho }
+      .first(where: \.falta)
   }
 
   /// Vacunas, controles y tratamientos con fecha por delante (o vencida),

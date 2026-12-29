@@ -64,6 +64,37 @@ final class AgendaTests: XCTestCase {
     XCTAssertEqual(h.tareas(hoy.mas(dias: 1), ahora: a(7)).count, 3)
   }
 
+  func testUnHorarioCuyaHoraYaPasoSeVeHoySinReclamarse() {
+    var h = casa
+    marcar(&h, "desayuno", "leo")
+    let ahora = a(13, 14)
+    h.poner(
+      Tipo.rutina, "almuerzo",
+      ["clase": "comida", "titulo": "Almuerzo", "hora": "13:00", "desde": .texto(primerDia("13:00", ahora))])
+    let t = h.tareas(hoy, ahora: ahora)
+    XCTAssertEqual(t.map(\.id), ["desayuno", "almuerzo", "paseo"])
+    XCTAssertEqual(t.map(\.yaPaso), [false, true, false])
+    XCTAssertEqual(h.tareas(hoy, ahora: a(18))[1].estado, .pendiente)
+    XCTAssertEqual(h.proxima(ahora: ahora)?.id, "paseo")
+    XCTAssertFalse(
+      Aviso.planear([(h, "leo")], ahora: ahora).contains { $0.titulo == "Almuerzo sin marcar" && $0.cuando < a(23) })
+    XCTAssertEqual(h.tareas(hoy.mas(dias: -1), ahora: ahora).map(\.id), ["desayuno"])
+    marcar(&h, "almuerzo", "leo", "comida", ahora)
+    XCTAssertEqual(h.tareas(hoy, ahora: ahora)[1].estado, .hecho)
+    let manana = hoy.mas(dias: 1).con(hora: "14:00")
+    XCTAssertEqual(h.tareas(manana, ahora: manana)[1].estado, .atrasado)
+  }
+
+  func testCambiarLaHoraNoEscondeLoQueYaSeMarco() {
+    var h = casa
+    marcar(&h, "desayuno", "leo")
+    h.poner(
+      Tipo.rutina, "desayuno",
+      ["clase": "comida", "titulo": "Desayuno", "hora": "08:30", "dias": .lista([2]), "desde": "2026-12-29"])
+    XCTAssertEqual(h.tareas(hoy, ahora: a(13)).first?.estado, .hecho)
+    XCTAssertEqual(h.tareas(hoy, ahora: fecha(2026, 12, 30, 9)).first?.estado, .hecho)
+  }
+
   func testUnTurnoDeAlguienQueYaNoEstaQuedaLibre() {
     var h = casa
     h.borrar("ema", equipo: "A", ahora: a(7))

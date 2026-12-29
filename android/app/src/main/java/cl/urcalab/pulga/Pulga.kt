@@ -338,10 +338,14 @@ class Pulga(
                 }
                 repetidas.forEach { t.h.contar(it); servicios.avisar(it) }
                 t.e.hasta = hasta
+                val dentro = r.json.optJSONArray("dentro")?.textos() ?: t.e.dentro
+                val entraron = dentro != t.e.dentro
+                t.e.dentro = dentro
                 // Si le cambiaron el rol, lo que ya no le toca ver sale de su teléfono.
                 val olvido = r.json.optString("rol") == Rol.CUIDADOR.clave && t.h.olvidarPrivados()
                 // Si lo quitaron del teléfono mientras tanto, no hay que revivirlo.
-                if ((lote.isNotEmpty() || hasta != desde || t.novedades.isNotEmpty() || olvido) && t.h in hogares) cambio(t.h)
+                if ((lote.isNotEmpty() || hasta != desde || t.novedades.isNotEmpty() || entraron || olvido) &&
+                    t.h in hogares) cambio(t.h)
                 repetidas.isNotEmpty() || (lote.isNotEmpty() && t.h.pendientes.isNotEmpty())
             }
             if (!r.json.optBoolean("mas") && !quedan) {

@@ -135,7 +135,7 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
             if (soyYo) "${persona.nombre} (tú)" else persona.nombre, resumen.joinToString(" · "),
             act.avatar(persona), tocar = if (edita) ({ editarPersona(act, persona) }) else null
         ) {
-            if (edita && !soyYo) poner(act.enlace("Invitar") { invitar(act, persona) })
+            if (edita && !soyYo && !h.estaDentro(persona)) poner(act.enlace("Invitar") { invitar(act, persona) })
         }
         linea()
     }
@@ -256,6 +256,10 @@ private fun editarPersona(act: MainActivity, persona: Persona?) {
         if (persona == null) {
             pie("Después de guardar, toca «Invitar» para que entre desde su teléfono.")
         } else if (!soyYo) {
+            if (p.hogar?.estaDentro(persona) == true) {
+                cuerpo.poner(act.enlace("Invitar de nuevo") { invitar(act, persona) }, JUSTO, arriba = 24)
+                pie("Ya está en la manada. Si cambió de teléfono, al entrar con el nuevo se desconecta el anterior.")
+            }
             borrado(
                 "Sacar de la manada", "¿Sacar a ${persona.nombre}?",
                 "Sus turnos quedan libres y deja de recibir cambios. Lo que marcó sigue en el historial."

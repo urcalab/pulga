@@ -14,8 +14,8 @@ android {
         applicationId = "cl.urcalab.pulga"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
         for (clave in listOf("applicationId", "apiKey", "projectId", "gcmSenderId")) {
             buildConfigField("String", "FIREBASE_" + clave.uppercase(), "\"${firebase.getProperty(clave, "")}\"")
         }

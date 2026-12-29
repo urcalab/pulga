@@ -218,6 +218,30 @@ class DatosTest {
         assertEquals(2, h.tareas(hora(7).dia().plusDays(1), hora(7)).size)
     }
 
+    @Test fun unHorarioCuyaHoraYaPasoSeVeHoySinReclamarse() {
+        val h = casa()
+        val ahora = hora(13, 14)
+        rutina(h, "Almuerzo", "comida", "13:00", "desde" to primerDia("13:00", ahora))
+        rutina(h, "Cena", "comida", "19:00")
+        val t = h.tareas(ahora.dia(), ahora)
+        assertEquals(listOf("Almuerzo" to true, "Cena" to false), t.map { it.rutina.id to it.yaPaso })
+        assertEquals(EstadoTarea.PENDIENTE, h.tareas(ahora.dia(), hora(18))[0].estado)
+        assertEquals("Cena", h.proxima(ahora)?.rutina?.id)
+        assertTrue(planear(listOf(h to "leo"), ahora).none { it.titulo == "Almuerzo sin marcar" && it.cuando < hora(23) })
+        assertEquals(listOf("Cena"), h.tareas(ahora.dia().minusDays(1), ahora).map { it.rutina.id })
+        h.poner(Tipo.HECHO, "x", datos("clase" to "comida", "rutina" to "Almuerzo", "fecha" to "2026-12-28"))
+        assertEquals(EstadoTarea.HECHO, h.tareas(ahora.dia(), ahora)[0].estado)
+        assertEquals(EstadoTarea.ATRASADO, h.tareas(ahora.dia().plusDays(1), hora(14, dia = 29))[0].estado)
+    }
+
+    @Test fun cambiarLaHoraNoEscondeLoQueYaSeMarco() {
+        val h = casa()
+        h.poner(Tipo.HECHO, "x", datos("clase" to "comida", "rutina" to "Desayuno", "fecha" to "2026-12-28"))
+        rutina(h, "Desayuno", "comida", "08:30", "dias" to JSONArray(listOf(2)), "desde" to "2026-12-29")
+        assertEquals(EstadoTarea.HECHO, h.tareas(hora(13).dia(), hora(13))[0].estado)
+        assertEquals(EstadoTarea.HECHO, h.tareas(hora(13).dia(), hora(9, dia = 30))[0].estado)
+    }
+
     @Test fun elCarnetSeLeeComoElDePapel() {
         val h = casa()
         fun salud(id: String, vararg c: Pair<String, Any?>) = h.poner(Tipo.SALUD, id, datos(*c))

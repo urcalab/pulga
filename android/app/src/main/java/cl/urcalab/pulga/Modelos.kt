@@ -96,8 +96,9 @@ class Rutina(r: Registro) : Vista(r) {
     /** Día de la semana → id de la persona a la que le toca. */
     fun turno(dia: Int): String? = r.datos.optJSONObject("turnos")?.opt("$dia") as? String
 
-    fun corre(dia: LocalDate) =
-        dia.dayOfWeek.value in dias && (desde.let { it == null || it <= dia.toString() })
+    fun corre(dia: LocalDate) = toca(dia) && !parteDespues(dia)
+    fun toca(dia: LocalDate) = dia.dayOfWeek.value in dias
+    fun parteDespues(dia: LocalDate) = desde.let { it != null && it > dia.toString() }
 }
 
 /** Algo que se hizo de verdad: una comida servida o un paseo dado. */

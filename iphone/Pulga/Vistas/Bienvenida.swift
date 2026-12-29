@@ -110,7 +110,7 @@ let explicacionFicha =
   "Urcalab recibe su especie, raza, sexo, mes de nacimiento, esterilización, peso, vacunas, tratamientos y condiciones, para estudios y servicios para mascotas. Nunca nombres, teléfonos, chip, notas ni fotos."
 
 /// Un horario nuevo cuya hora ya pasó parte mañana: si no, aparecería atrasado
-/// apenas se guarda.
+/// apenas se guarda. Hoy se ve igual, ver `Tarea.yaPaso`.
 func primerDia(_ hora: String, _ ahora: Date) -> String {
   ahora.mas(dias: ahora.con(hora: hora) < ahora ? 1 : 0).iso
 }

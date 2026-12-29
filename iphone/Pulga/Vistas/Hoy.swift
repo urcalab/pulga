@@ -98,7 +98,8 @@ struct PantallaHoy: View {
     let detalle =
       hecha
       ? t.hechos.map(hogar.detalle).joined(separator: "\n")
-      : [t.rutina.hora, toca, t.rutina.detalle].compactMap { $0 }.joined(separator: " · ")
+      : [t.rutina.hora, t.yaPaso ? "hoy ya pasó" : nil, toca, t.rutina.detalle]
+        .compactMap { $0 }.joined(separator: " · ")
     return VStack(alignment: .leading, spacing: 8) {
       Fila(t.rutina.titulo, detalle, icono: t.rutina.clase.icono, alerta: t.estado == .atrasado) {
         HStack(spacing: 4) {

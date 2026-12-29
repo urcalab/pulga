@@ -349,8 +349,11 @@ enum Conexion { case alDia, sinConexion, lleno }
       let hasta = r.json["hasta"] as? Int ?? e.hasta
       // Si le cambiaron el rol, lo que ya no le toca ver sale de su teléfono.
       let soloCuida = r.json["rol"] as? String == Rol.cuidador.rawValue
+      let dentro = r.json["dentro"] as? [String] ?? e.dentro
       var repetidas: [Novedad] = []
-      if !lote.isEmpty || hasta != e.hasta || !novedades.isEmpty || (soloCuida && h.tienePrivados) {
+      if !lote.isEmpty || hasta != e.hasta || !novedades.isEmpty || dentro != e.dentro
+        || (soloCuida && h.tienePrivados)
+      {
         cambiar(id) { h in
           h.subidos(lote.map(\.registro))
           h.novedades.removeAll { novedades.contains($0) }
@@ -363,6 +366,7 @@ enum Conexion { case alDia, sinConexion, lleno }
           }
           if soloCuida { h.olvidarPrivados() }
           h.enlace?.hasta = hasta
+          h.enlace?.dentro = dentro
         }
       }
       repetidas.forEach(servicios.avisar)

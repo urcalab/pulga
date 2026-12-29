@@ -118,9 +118,9 @@ struct Rutina: Vista {
     return v.compactMapValues { if case .texto(let t) = $0 { t } else { nil } }
   }
 
-  func corre(_ dia: Date) -> Bool {
-    dias.contains(dia.diaDeSemana) && (desde.map { $0 <= dia.iso } ?? true)
-  }
+  func corre(_ dia: Date) -> Bool { toca(dia) && !parteDespues(de: dia) }
+  func toca(_ dia: Date) -> Bool { dias.contains(dia.diaDeSemana) }
+  func parteDespues(de dia: Date) -> Bool { desde.map { $0 > dia.iso } ?? false }
 }
 
 /// Algo que se hizo de verdad: una comida servida o un paseo dado.

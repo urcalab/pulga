@@ -85,6 +85,9 @@ struct Hogar: Identifiable, Equatable {
     return Persona(r: r)
   }
 
+  /// Si ya entró a la manada con su teléfono.
+  func estaDentro(_ p: Persona) -> Bool { enlace?.dentro.contains(p.id) == true }
+
   /// Un valor nulo borra el campo.
   @discardableResult
   mutating func guardar(

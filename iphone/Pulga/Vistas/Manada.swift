@@ -81,7 +81,7 @@ struct PantallaManada: View {
           }
         }
         .buttonStyle(.plain).disabled(!edita)
-        if edita, !soyYo {
+        if edita, !soyYo, !hogar.estaDentro(p) {
           Button("Invitar") { invitando = p }.enLinea()
         }
       }
@@ -212,6 +212,7 @@ private struct EditorPersona: View {
   @State private var nombre: String
   @State private var telefono: String
   @State private var rol: Rol
+  @State private var invitando = false
 
   init(_ p: Persona?) {
     self.p = p
@@ -256,8 +257,15 @@ private struct EditorPersona: View {
       if p == nil {
         Text("Después de guardar, toca «Invitar» para que entre desde su teléfono.")
           .foregroundStyle(Color.gris).listRowBackground(Color.white)
+      } else if let p, !soyYo, pulga.hogar?.estaDentro(p) == true {
+        Section {
+          Button("Invitar de nuevo") { invitando = true }.foregroundStyle(Color.acento)
+        } footer: {
+          Text("Ya está en la manada. Si cambió de teléfono, al entrar con el nuevo se desconecta el anterior.")
+        }
       }
     }
+    .sheet(isPresented: $invitando) { if let p { Invitar(persona: p) } }
   }
 
   private func guardar() {

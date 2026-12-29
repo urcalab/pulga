@@ -119,10 +119,12 @@ class ServidorDeMentira : Red {
         }
         avisos = avisos + c.getJSONArray("avisos").objetos()
         for (x in c.getJSONArray("cambios").objetos()) {
+            // Antes de reemplazar: si era la última, su número no se repite.
+            val seq = (filas.maxOfOrNull { it.seq } ?: 0) + 1
             filas.removeIf { it.id == x.getString("id") && it.autor == yo.first }
             filas += Fila(
                 x.getString("id"), yo.first, yo.second, x.getString("contenido"), x.getBoolean("privado"),
-                (filas.maxOfOrNull { it.seq } ?: 0) + 1)
+                seq)
         }
         val nuevas = filas.filter { it.seq > c.getLong("desde") && (!it.privado || yo.second != "cuidador") }
         // Páginas chicas a propósito.
@@ -132,6 +134,6 @@ class ServidorDeMentira : Red {
                 datos("id" to it.id, "autor" to it.autor, "rol" to it.rol, "contenido" to it.contenido)
             }),
             "hasta" to (pagina.lastOrNull()?.seq ?: c.getLong("desde")), "mas" to (nuevas.size > 3),
-            "rol" to yo.second)
+            "rol" to yo.second, "dentro" to JSONArray(miembros.values.map { it.first }.sorted()))
     }
 }

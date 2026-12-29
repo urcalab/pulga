@@ -133,7 +133,7 @@ class DatosTest {
     @Test fun unaFotoConUnNombreRaroNoSeUsa() {
         val h = Hogar()
         h.poner(Tipo.HECHO, "paseo-0001", datos("clase" to "paseo"))
-        h.poner(Tipo.FOTO_PASEO, "../../ajustes.json", datos("hecho" to "paseo-0001"))
+        h.poner(Tipo.FOTO_HECHO, "../../ajustes.json", datos("hecho" to "paseo-0001"))
         assertTrue(h.fotos.isEmpty())
     }
 
@@ -240,6 +240,33 @@ class DatosTest {
         rutina(h, "Desayuno", "comida", "08:30", "dias" to JSONArray(listOf(2)), "desde" to "2026-12-29")
         assertEquals(EstadoTarea.HECHO, h.tareas(hora(13).dia(), hora(13))[0].estado)
         assertEquals(EstadoTarea.HECHO, h.tareas(hora(13).dia(), hora(9, dia = 30))[0].estado)
+    }
+
+    @Test fun loQueNoIbaSaleSoloDeEseDia() {
+        val h = casa()
+        rutina(h, "Desayuno", "comida", "08:00")
+        rutina(h, "Cena", "comida", "19:00")
+        val hoy = hora(9).dia()
+        val id = Quitada.id("Desayuno", hoy)
+        fun ids(dia: java.time.LocalDate) = h.tareas(dia, hora(9)).map { it.rutina.id }
+        h.poner(Tipo.QUITADA, id, datos("rutina" to "Desayuno", "fecha" to "2026-12-28", "persona" to "leo"))
+        assertEquals(listOf("Cena"), ids(hoy))
+        assertEquals(listOf("Desayuno"), h.quitadas(hoy).map { it.id })
+        assertEquals("Cena", h.proxima(hora(9))?.rutina?.id)
+        assertEquals(
+            hora(8, dia = 29), planear(listOf(h to "leo"), hora(7)).first { "esayuno" in it.titulo }.cuando)
+        assertEquals(listOf("Desayuno", "Cena"), ids(hoy.plusDays(1)))
+        assertTrue(h.quitadas(hoy.plusDays(1)).isEmpty())
+
+        // Otra persona igual lo hizo: no se puede esconder.
+        h.poner(Tipo.HECHO, "x", datos("clase" to "comida", "rutina" to "Desayuno", "fecha" to "2026-12-28"))
+        assertEquals(EstadoTarea.HECHO, h.tareas(hoy, hora(9))[0].estado)
+        assertTrue(h.quitadas(hoy).isEmpty())
+        h.borrar("x", "A", hora(9))
+        assertEquals(listOf("Cena"), ids(hoy))
+
+        h.borrar(id, "A", hora(9))
+        assertEquals(listOf("Desayuno", "Cena"), ids(hoy))
     }
 
     @Test fun elCarnetSeLeeComoElDePapel() {

@@ -118,10 +118,21 @@ class Hecho(r: Registro) : Vista(r) {
 }
 
 /**
- * Una foto de un paseo. El registro dice de cuál es; la imagen va aparte, en un archivo con el mismo
- * id. Es un registro por foto para que dos personas puedan sumar al mismo paseo sin pisarse.
+ * Una tarea que ese día no iba. El horario sigue igual los demás días. Su id sale de los dos datos:
+ * así dos teléfonos no la quitan dos veces.
  */
-class FotoPaseo(r: Registro) : Vista(r) {
+class Quitada(r: Registro) : Vista(r) {
+    val rutina get() = r.texto("rutina")
+    val fecha get() = r.texto("fecha")
+
+    companion object { fun id(rutina: String, fecha: LocalDate) = "no-$rutina-$fecha" }
+}
+
+/**
+ * Una foto de algo que se hizo. El registro dice de qué; la imagen va aparte, en un archivo con el
+ * mismo id. Es un registro por foto para que dos personas puedan sumar a lo mismo sin pisarse.
+ */
+class FotoHecho(r: Registro) : Vista(r) {
     val hecho get() = r.texto("hecho")
     val persona get() = r.texto("persona")
 

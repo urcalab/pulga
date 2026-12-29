@@ -70,6 +70,11 @@ extension Hogar {
     // El peso que va con un antiparasitario ya se contó con él.
     case Tipo.peso where antes == nil && !r.id.hasPrefix(Salud.pesoDe):
       return a("\(nombre) pesa \(kilos(Peso(r: r).kg))", "Lo anotó \(yo.nombre).")
+    // También a quien la cuida: puede que le tocara. Corregir otro día no es noticia.
+    case Tipo.quitada where antes == nil && r.texto("fecha") == ahora.iso:
+      guard let rutina = self[r.texto("rutina")].map(Rutina.init(r:)) else { return nil }
+      return Novedad(
+        r.id, .todos, "\(rutina.titulo) de \(nombre): hoy no va", "Lo quitó \(yo.nombre).", ahora)
     default: return nil
     }
   }

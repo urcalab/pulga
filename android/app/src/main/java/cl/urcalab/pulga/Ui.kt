@@ -18,12 +18,16 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -169,6 +173,85 @@ fun Context.botonIcono(i: Icono, nombre: String, color: Int = ACENTO, tocar: () 
         background = toque(null, forma(Color.WHITE, 24))
         setOnClickListener { tocar() }
     }
+
+/**
+ * Una fila que se desliza a la izquierda. Si la acción pregunta antes, la fila [vuelve] a su lugar.
+ * TalkBack ofrece lo mismo como acción del botón de la fila, ver [comoBoton].
+ */
+class Deslizable(
+    c: Context, private val fila: View, nombre: String, private val vuelve: Boolean, private val accion: () -> Unit,
+) : FrameLayout(c) {
+    private val minimo = ViewConfiguration.get(c).scaledTouchSlop
+    private var x = 0f
+    private var y = 0f
+    private var arrastra = false
+    private val fondo = c.texto(c.conIcono(Icono.BORRAR, nombre), 16f, Color.WHITE, NEGRITA).apply {
+        setBackgroundColor(ROJO)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        margen(20, 0)
+        visibility = INVISIBLE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    init {
+        fila.setBackgroundColor(Color.WHITE)
+        addView(fondo, LayoutParams(LLENO, LLENO))
+        addView(fila, LayoutParams(LLENO, JUSTO))
+    }
+
+    private fun mover(e: MotionEvent): Boolean {
+        val (dx, dy) = e.x - x to e.y - y
+        // Tiene que ir claramente de lado: hacia abajo es la lista la que se mueve.
+        if (!arrastra && dx < -minimo && -dx > 2 * kotlin.math.abs(dy)) {
+            arrastra = true
+            parent.requestDisallowInterceptTouchEvent(true)
+            fondo.visibility = VISIBLE
+        }
+        if (arrastra) fila.translationX = minOf(0f, dx + minimo)
+        return arrastra
+    }
+
+    private fun soltar(hacer: Boolean) {
+        if (!arrastra) return
+        arrastra = false
+        fila.animate().translationX(if (hacer && !vuelve) -width.toFloat() else 0f).setDuration(160).withEndAction {
+            if (fila.translationX == 0f) fondo.visibility = INVISIBLE
+            if (hacer) accion()
+        }
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { x = e.x; y = e.y; arrastra = false }
+        return e.actionMasked == MotionEvent.ACTION_MOVE && mover(e)
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> mover(e)
+            MotionEvent.ACTION_UP -> soltar(-fila.translationX > width * 0.3f)
+            MotionEvent.ACTION_CANCEL -> soltar(false)
+        }
+        return true
+    }
+}
+
+/** TalkBack la lee como botón y, además de tocarla, ofrece [otra]: el nombre y qué hace. */
+fun View.comoBoton(otra: Pair<String, () -> Unit>?) {
+    accessibilityDelegate = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(v: View, i: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(v, i)
+            i.className = Button::class.java.name
+            if (otra != null) i.addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.deslizar, otra.first))
+        }
+
+        override fun performAccessibilityAction(v: View, accion: Int, datos: android.os.Bundle?): Boolean {
+            if (accion != R.id.deslizar || otra == null) return super.performAccessibilityAction(v, accion, datos)
+            otra.second()
+            return true
+        }
+    }
+}
 
 fun View.tocable(tocar: () -> Unit) {
     background = toque(null, context.forma(Color.WHITE, 0))
@@ -337,7 +420,7 @@ fun imagen(base64: String?): Bitmap? = base64?.let {
 }
 
 /** Cuadrada, o completa si no lleva [lado]. Si no está en el teléfono, la baja. */
-fun MainActivity.fotoDePaseo(id: String, lado: Int?, alCargar: (Bitmap?) -> Unit = {}): ImageView =
+fun MainActivity.fotoDeHecho(id: String, lado: Int?, alCargar: (Bitmap?) -> Unit = {}): ImageView =
     ImageView(this).apply {
         scaleType = if (lado == null) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
         if (lado != null) {
@@ -347,46 +430,102 @@ fun MainActivity.fotoDePaseo(id: String, lado: Int?, alCargar: (Bitmap?) -> Unit
         }
         val vista = lado?.let { telefono.miniatura(id) }
         if (vista != null) setImageBitmap(vista)
-        else telefono.foto(id, lado?.let(::dp)) { b ->
+        // Siempre del mismo porte: la miniatura guardada sirve para la lista y para la tira.
+        else telefono.foto(id, lado?.let { dp(LADO_TIRA) }) { b ->
             b?.let(::setImageBitmap)
             alCargar(b)
         }
     }
 
-/** Las fotos de un paseo, con el botón para sumar otras al final. */
-fun LinearLayout.tiraFotos(
-    act: MainActivity, ids: List<String>, agregar: ((List<ByteArray>) -> Unit)?,
-    sePuedeQuitar: (String) -> Boolean, quitar: (String) -> Unit,
+/** Pregunta de dónde sacarlas. Con [hecho], sobreviven a que el teléfono cierre Pulga por la cámara. */
+fun MainActivity.sumarFotos(quedan: Int, hecho: String? = null, agregar: (List<ByteArray>) -> Unit) {
+    AlertDialog.Builder(this).setItems(arrayOf("Sacar foto", "Elegir de la galería")) { _, i ->
+        pedirFotos(camara = i == 0, FotoHecho.LADO, quedan, hecho, agregar)
+    }.show()
+}
+
+private const val LADO_TIRA = 104
+
+/** Una fila que se desplaza, con el recuadro para sumar fotos al final. */
+private fun LinearLayout.tira(
+    act: MainActivity, hay: Int, hecho: String?, agregar: ((List<ByteArray>) -> Unit)?, fotos: LinearLayout.() -> Unit,
 ) {
-    val lado = 104
     poner(HorizontalScrollView(act).apply {
         isHorizontalScrollBarEnabled = false
         addView(act.fila {
-            ids.forEachIndexed { i, id ->
-                poner(act.fotoDePaseo(id, lado).apply {
-                    contentDescription = "Foto ${i + 1} de ${ids.size}"
-                    setOnClickListener { verFotoDePaseo(act, id, sePuedeQuitar(id), quitar) }
-                }, lado, lado, antes = if (i == 0) 0 else 10)
-            }
-            val quedan = FotoPaseo.MAXIMAS - ids.size
-            if (agregar != null && quedan > 0) poner(act.columna {
+            fotos()
+            if (agregar != null && hay < FotoHecho.MAXIMAS) poner(act.columna {
                 gravity = Gravity.CENTER
                 background = act.forma(SUAVE, 14)
                 poner(act.icono(Icono.CAMARA, 26f, ACENTO))
-                poner(act.texto(if (ids.isEmpty()) "Agregar fotos" else "Agregar", 14f, ACENTO, NEGRITA).apply {
+                poner(act.texto(if (hay == 0) "Agregar fotos" else "Agregar", 14f, ACENTO, NEGRITA).apply {
                     gravity = Gravity.CENTER
                 }, arriba = 4)
-                setOnClickListener {
-                    AlertDialog.Builder(act).setItems(arrayOf("Sacar foto", "Elegir de la galería")) { _, i ->
-                        act.pedirFotos(camara = i == 0, FotoPaseo.LADO, quedan, agregar)
-                    }.show()
-                }
-            }, lado, lado, antes = if (ids.isEmpty()) 0 else 10)
+                setOnClickListener { act.sumarFotos(FotoHecho.MAXIMAS - hay, hecho, agregar) }
+            }, LADO_TIRA, LADO_TIRA, antes = if (hay == 0) 0 else 10)
         })
     }, arriba = 12)
 }
 
-private fun verFotoDePaseo(act: MainActivity, id: String, sePuedeQuitar: Boolean, quitar: (String) -> Unit) {
+/** Fotos de algo que todavía no se guarda. Tocar una la quita. */
+fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, cambio: () -> Unit) =
+    tira(act, jpgs.size, null, { nuevas -> jpgs += nuevas; cambio() }) {
+        jpgs.forEachIndexed { i, jpg ->
+            poner(ImageView(act).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = act.forma(SUAVE, 14)
+                outlineProvider = ViewOutlineProvider.BACKGROUND
+                clipToOutline = true
+                setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(
+                    jpg, 0, jpg.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }))
+                contentDescription = "Quitar foto ${i + 1} de ${jpgs.size}"
+                setOnClickListener {
+                    AlertDialog.Builder(act).setItems(arrayOf("Quitar foto")) { _, _ -> jpgs -= jpg; cambio() }.show()
+                }
+            }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
+        }
+    }
+
+/** Las primeras fotos, para la lista del día. No se desplaza: ahí el gesto es de la fila. */
+fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>, verTodas: () -> Unit) {
+    val caben = 4
+    // Bajo el texto, no bajo el ícono.
+    poner(act.fila {
+        setPadding(act.dp(46), 0, 0, act.dp(12))
+        ids.take(caben).forEachIndexed { i, id ->
+            val resto = ids.size - caben + 1
+            val foto = act.fotoDeHecho(id, 60)
+            val v = if (i < caben - 1 || resto < 2) foto.apply {
+                contentDescription = "Foto ${i + 1} de ${ids.size}"
+                setOnClickListener { verFoto(act, id, false) {} }
+            } else FrameLayout(act).apply {
+                addView(foto, LLENO, LLENO)
+                addView(act.texto("+$resto", 17f, Color.WHITE, NEGRITA).apply {
+                    gravity = Gravity.CENTER
+                    background = act.forma(0x80000000.toInt(), 14)
+                }, LLENO, LLENO)
+                contentDescription = "Ver las ${ids.size} fotos"
+                setOnClickListener { verTodas() }
+            }
+            poner(v, 60, 60, antes = if (i == 0) 0 else 8)
+        }
+    })
+}
+
+/** Las fotos de algo que se hizo, con el botón para sumar otras al final. */
+fun LinearLayout.tiraFotos(
+    act: MainActivity, ids: List<String>, agregar: ((List<ByteArray>) -> Unit)?,
+    sePuedeQuitar: (String) -> Boolean, quitar: (String) -> Unit, hecho: String? = null,
+) = tira(act, ids.size, hecho, agregar) {
+    ids.forEachIndexed { i, id ->
+        poner(act.fotoDeHecho(id, LADO_TIRA).apply {
+            contentDescription = "Foto ${i + 1} de ${ids.size}"
+            setOnClickListener { verFoto(act, id, sePuedeQuitar(id), quitar) }
+        }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
+    }
+}
+
+private fun verFoto(act: MainActivity, id: String, sePuedeQuitar: Boolean, quitar: (String) -> Unit) {
     lateinit var hoja: Hoja
     val borrar = if (!sePuedeQuitar) null else act.enlace("Borrar", ROJO) {
         act.preguntar("¿Borrar la foto?", "No se puede recuperar.", "Borrar") {

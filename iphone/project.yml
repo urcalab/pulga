@@ -5,8 +5,8 @@ options:
   deploymentTarget: { iOS: "17.0" }
 settings:
   base:
-    MARKETING_VERSION: 1.2.1
-    CURRENT_PROJECT_VERSION: 5
+    MARKETING_VERSION: 1.3.0
+    CURRENT_PROJECT_VERSION: 6
     DEVELOPMENT_TEAM: 37AKWW8NZ2
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
@@ -34,7 +34,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
         NSSupportsLiveActivities: true
-        NSCameraUsageDescription: Para sacarle fotos a tu mascota, en sus paseos o a su carnet de vacunas, y para escanear una invitación.
+        NSCameraUsageDescription: Para sacarle fotos a tu mascota y a su carnet de vacunas, y para escanear una invitación.
         # Siempre fondo blanco, como el logo.
         UIUserInterfaceStyle: Light
         UILaunchScreen: { UIImageName: Pulga }

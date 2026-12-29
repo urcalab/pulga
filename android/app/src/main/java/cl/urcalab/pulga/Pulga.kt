@@ -1,6 +1,7 @@
 package cl.urcalab.pulga
 
 import java.io.IOException
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -162,21 +163,45 @@ class Pulga(
 
     fun puedeDeshacer(h: Hecho) = puedo(Tipo.HECHO) || (h.persona != null && h.persona == yo?.id)
 
-    // Fotos de paseos
+    /** Algo que no es parte de la rutina. */
+    fun anotar(clase: Clase, nota: String?, fotos: List<ByteArray>) {
+        val h = hogar ?: return
+        val ahora = ahora()
+        val id = nuevoId()
+        // Las fotos van antes para que la novedad las cuente.
+        guardarFotos(fotos.take(FotoHecho.MAXIMAS), h.id).forEach { anotarFoto(it, id) }
+        guardar(
+            Tipo.HECHO,
+            datos(
+                "clase" to clase.clave, "titulo" to if (clase == Clase.OTRA) "Nota" else "${clase.nombre} extra",
+                "fecha" to ahora.dia().toString(), "inicio" to ahora, "persona" to yo?.id, "nota" to nota), id)
+    }
 
-    fun puedeBorrar(f: FotoPaseo) = puedo(Tipo.FOTO_PASEO) || (f.persona != null && f.persona == yo?.id)
+    /** Saca la tarea de ese día. El horario no cambia. */
+    fun quitar(t: Tarea) {
+        val dia = t.cuando.dia()
+        guardar(
+            Tipo.QUITADA, datos("rutina" to t.rutina.id, "fecha" to dia.toString(), "persona" to yo?.id),
+            Quitada.id(t.rutina.id, dia))
+    }
 
-    /** Suma fotos a un paseo que ya terminó. */
+    fun devolver(r: Rutina, dia: LocalDate) = borrar(Quitada.id(r.id, dia))
+
+    // Fotos
+
+    fun puedeBorrar(f: FotoHecho) = puedo(Tipo.FOTO_HECHO) || (f.persona != null && f.persona == yo?.id)
+
+    /** Suma fotos a algo que ya se marcó. */
     fun agregarFotos(jpgs: List<ByteArray>, hecho: Hecho) {
         val h = hogar ?: return
-        val caben = maxOf(0, FotoPaseo.MAXIMAS - h.fotosDe(hecho.id).size)
+        val caben = maxOf(0, FotoHecho.MAXIMAS - h.fotosDe(hecho.id).size)
         guardarFotos(jpgs.take(caben), h.id).forEach { anotarFoto(it, hecho.id) }
     }
 
     /** Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app. */
     fun agregarFotos(jpgs: List<ByteArray>) {
         val p = paseo ?: return
-        val nuevas = guardarFotos(jpgs.take(maxOf(0, FotoPaseo.MAXIMAS - p.fotos.size)), p.hogar)
+        val nuevas = guardarFotos(jpgs.take(maxOf(0, FotoHecho.MAXIMAS - p.fotos.size)), p.hogar)
         ajustes.paseo = p.copy(fotos = p.fotos + nuevas)
         guardarAjustes()
     }
@@ -193,9 +218,9 @@ class Pulga(
     }
 
     private fun anotarFoto(id: String, hecho: String) =
-        guardar(Tipo.FOTO_PASEO, datos("hecho" to hecho, "persona" to yo?.id), id)
+        guardar(Tipo.FOTO_HECHO, datos("hecho" to hecho, "persona" to yo?.id), id)
 
-    private fun quitar(f: FotoPaseo, h: Hogar) {
+    private fun quitar(f: FotoHecho, h: Hogar) {
         h.borrar(f.id, ajustes.equipo, ahora())
         // Aunque no haya alcanzado a subir: puede ir en camino.
         h.enlace?.let { it.fotosPorBorrar += f.id }

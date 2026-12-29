@@ -55,6 +55,12 @@ fun Hogar.novedad(r: Registro, antes: Registro?, yo: Persona, ahora: Long): Nove
         // El peso que va con un antiparasitario ya se contó con él.
         Tipo.PESO -> Peso(r).takeIf { antes == null && !r.id.startsWith(Salud.PESO_DE) }
             ?.let { a("$nombre pesa ${kilos(it.kg)}", "Lo anotó ${yo.nombre}.") }
+        // También a quien la cuida: puede que le tocara. Corregir otro día no es noticia.
+        Tipo.QUITADA -> this[r.texto("rutina")]
+            ?.takeIf { antes == null && r.texto("fecha") == ahora.dia().toString() }
+            ?.let {
+                Novedad("aviso-${r.id}", "todos", "${Rutina(it).titulo} de $nombre: hoy no va", "Lo quitó ${yo.nombre}.", ahora)
+            }
         else -> null
     }
 }

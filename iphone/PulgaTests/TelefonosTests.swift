@@ -227,7 +227,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertFalse(servidor.fotos.values.contains { [jpg, Data([9])].contains($0.datos) })
 
     await t.leo.sincronizar()
-    XCTAssertEqual(t.leo.hogar!.detalle(t.leo.hogar!.hechos[0]), "07:00 · Cami · 20 min · 2 fotos")
+    XCTAssertEqual(t.leo.hogar!.detalle(t.leo.hogar!.hechos[0]), "07:00 · Cami · 20 min")
     var bajadas: Set<Data> = []
     for id in ids { if let f = await t.leo.foto(id) { bajadas.insert(f) } }
     XCTAssertEqual(bajadas, [jpg, Data([9])])
@@ -237,6 +237,63 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertNotNil(otra)
     let deEma = await t.ema.foto(ids[0])
     XCTAssertNil(deEma)
+  }
+
+  func testTodoLoQueSeAnotaPuedeLlevarFotos() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    ahora = fecha(2026, 12, 28, 8, 5)
+    t.cami.marcar(t.cami.hogar!.tareas(ahora, ahora: ahora)[0])
+    let desayuno = t.cami.hogar!.hechos[0]
+    t.cami.agregarFotos([jpg], a: desayuno)
+    ahora = ahora.minutos(10)
+    t.cami.anotar(.otra, nota: "Vomitó", fotos: [jpg, Data([9])])
+    await t.cami.sincronizar()
+    XCTAssertEqual(
+      salieron(t.leo),
+      [
+        "duenos: Desayuno de Luna | Cami lo marcó a las 08:05.",
+        "duenos: Cami anotó algo de Luna | Nota · 2 fotos · Vomitó",
+      ])
+    await t.leo.sincronizar()
+    let nota = t.leo.hogar!.extras(ahora)[0]
+    XCTAssertEqual(t.leo.hogar!.fotos(de: desayuno.id).count, 1)
+    XCTAssertEqual(t.leo.hogar!.fotos(de: nota.id).count, 2)
+    let foto = await t.leo.foto(t.leo.hogar!.fotos(de: desayuno.id)[0].id)
+    XCTAssertEqual(foto, jpg)
+    t.leo.borrar(nota.id)
+    await t.leo.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 1)
+  }
+
+  func testLoQueNoVaLoSabenTodosYSePuedeDevolver() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    ahora = fecha(2026, 12, 28, 7)
+    func desayuno(_ p: Pulga) -> Int { p.hogar!.tareas(ahora, ahora: ahora).count }
+    XCTAssertFalse(t.cami.puedo(Tipo.quitada))
+    t.leo.quitar(t.leo.hogar!.tareas(ahora, ahora: ahora)[0])
+    // A la vez, desde otro teléfono.
+    t.ema.quitar(t.ema.hogar!.tareas(ahora, ahora: ahora)[0])
+    await t.leo.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["todos: Desayuno de Luna: hoy no va | Lo quitó Leo."])
+    for p in [t.ema, t.cami, t.leo] { await p.sincronizar() }
+    _ = salieron(t.leo)
+    XCTAssertEqual([t.leo, t.ema, t.cami].map(desayuno), [0, 0, 0])
+
+    t.ema.devolver(t.ema.hogar!.quitadas(ahora)[0], ahora)
+    for p in [t.ema, t.cami, t.leo] { await p.sincronizar() }
+    XCTAssertEqual([t.leo, t.ema, t.cami].map(desayuno), [1, 1, 1])
+    // Corregir un día que ya pasó no es noticia.
+    ahora = fecha(2026, 12, 29, 7)
+    t.leo.quitar(t.leo.hogar!.tareas(ahora.mas(dias: -1), ahora: ahora)[0])
+    await t.leo.sincronizar()
+    XCTAssertEqual(salieron(t.leo), [])
+    // Si se arrepiente antes de que salga, no se cuenta.
+    t.leo.quitar(t.leo.hogar!.tareas(ahora, ahora: ahora)[0])
+    t.leo.devolver(t.leo.hogar!.quitadas(ahora)[0], ahora)
+    await t.leo.sincronizar()
+    XCTAssertEqual(salieron(t.leo), [])
   }
 
   func testDosPersonasSumanFotosAlMismoPaseoSinPisarse() async throws {
@@ -255,7 +312,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertEqual(t.ema.hogar!.fotos(de: paseo.id).count, 2)
     // No más de las que caben.
     t.leo.agregarFotos(Array(repeating: jpg, count: 20), a: paseo)
-    XCTAssertEqual(t.leo.hogar!.fotos(de: paseo.id).count, FotoPaseo.maximas)
+    XCTAssertEqual(t.leo.hogar!.fotos(de: paseo.id).count, FotoHecho.maximas)
   }
 
   func testAlBorrarUnaFotoOElPaseoSeBorraEnTodasPartes() async throws {
@@ -342,7 +399,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
   func testUnaFotoConUnNombreRaroNoSeUsa() {
     var h = Hogar()
     h.poner(Tipo.hecho, "paseo-0001", ["clase": "paseo"])
-    h.poner(Tipo.fotoPaseo, "../../ajustes.json", ["hecho": "paseo-0001"])
+    h.poner(Tipo.fotoHecho, "../../ajustes.json", ["hecho": "paseo-0001"])
     XCTAssertEqual(h.fotos, [])
   }
 

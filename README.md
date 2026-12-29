@@ -26,7 +26,7 @@ después del `#`, así que el navegador nunca la manda al servidor.
 | Rol | Ve | Cambia |
 | --- | --- | --- |
 | Dueño/a | Todo | Todo, e invita |
-| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace y suma fotos a los paseos |
+| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace y le suma fotos |
 | Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios |
 
 Cada persona usa un solo teléfono: al entrar con otro, el anterior se desconecta. Se puede invitar
@@ -38,12 +38,19 @@ la ficha de la persona y en el servidor, que marca con él lo que cada quien esc
 teléfono avisa primero al servidor (`POST /miembros/<persona>`) y después manda la ficha.
 Al irse la última persona se borra todo lo del servidor.
 
-## Las fotos de los paseos
+## Lo que hoy no va
 
-Cada foto es un registro `foto-paseo` (`hecho` y `persona`), para que dos personas puedan sumar
-al mismo paseo sin pisarse. La imagen va aparte: el teléfono la achica a 1600 px, con lo que
+Un dueño desliza una tarea a la izquierda y sale solo de ese día. Es un registro `quitada`
+(`rutina`, `fecha` y `persona`) con id `no-<rutina>-<fecha>`, para que dos teléfonos no la quiten dos
+veces. La rutina no cambia, y si alguien igual la hizo, se ve.
+
+## Las fotos
+
+Van en todo lo que se marca o se anota: comidas, paseos, remedios y notas. Cada una es un registro
+`foto-paseo` (`hecho` y `persona`), para que dos personas puedan sumar a lo mismo sin pisarse; el
+nombre quedó de cuando solo iban en los paseos. La imagen va aparte: el teléfono la achica a 1600 px, con lo que
 pierde la ubicación, la cifra con la clave de la manada y la sube a R2 (`pulga-fotos`) con el id
-del registro como nombre. Son hasta 10 por paseo y 500 MB por manada.
+del registro como nombre. Son hasta 10 en cada cosa y 500 MB por manada.
 
 En el teléfono, `fotos/<manada>` guarda lo que falta subir; una vez arriba pasa a la caché del
 sistema y se vuelve a bajar si hace falta. Sin manada, las fotos no salen del teléfono.

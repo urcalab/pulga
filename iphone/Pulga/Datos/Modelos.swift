@@ -140,10 +140,20 @@ struct Hecho: Vista {
   var duracion: TimeInterval? { fin?.timeIntervalSince(inicio) }
 }
 
-/// Una foto de un paseo. El registro dice de cuál es; la imagen va aparte, en un
+/// Una tarea que ese día no iba. El horario sigue igual los demás días. Su id sale
+/// de los dos datos: así dos teléfonos no la quitan dos veces.
+struct Quitada: Vista {
+  let r: Registro
+  var rutina: String? { r.texto("rutina") }
+  var fecha: String? { r.texto("fecha") }
+
+  static func id(_ rutina: String, _ fecha: String) -> String { "no-\(rutina)-\(fecha)" }
+}
+
+/// Una foto de algo que se hizo. El registro dice de qué; la imagen va aparte, en un
 /// archivo con el mismo id. Es un registro por foto para que dos personas puedan
-/// sumar al mismo paseo sin pisarse.
-struct FotoPaseo: Vista {
+/// sumar a lo mismo sin pisarse.
+struct FotoHecho: Vista {
   let r: Registro
   var hecho: String? { r.texto("hecho") }
   var persona: String? { r.texto("persona") }

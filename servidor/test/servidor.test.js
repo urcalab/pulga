@@ -463,7 +463,7 @@ test('si la base se reinicia justo en ese momento, se repite el pedido', async (
   assert.equal((await pedir('PUT', 'fichas', FICHA, secreto())).estado, 200)
 })
 
-// Fotos de los paseos
+// Fotos
 
 async function foto(m, metodo, id, bytes, token = m.token) {
   const r = await servidor.fetch(new Request(`https://x/v1/manadas/${m.manada}/fotos/${id}`, {

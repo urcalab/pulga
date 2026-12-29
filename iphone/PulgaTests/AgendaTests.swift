@@ -95,6 +95,29 @@ final class AgendaTests: XCTestCase {
     XCTAssertEqual(h.tareas(hoy, ahora: fecha(2026, 12, 30, 9)).first?.estado, .hecho)
   }
 
+  func testLoQueNoIbaSaleSoloDeEseDia() {
+    var h = casa
+    let id = Quitada.id("desayuno", "2026-12-28")
+    h.poner(Tipo.quitada, id, ["rutina": "desayuno", "fecha": "2026-12-28", "persona": "leo"])
+    XCTAssertEqual(h.tareas(hoy, ahora: a(9)).map(\.id), ["paseo"])
+    XCTAssertEqual(h.quitadas(hoy).map(\.id), ["desayuno"])
+    XCTAssertEqual(h.proxima(ahora: a(9))?.id, "paseo")
+    let suenan = plan(h, "leo", a(7)).filter { $0.titulo.contains("esayuno") }.map(\.cuando)
+    XCTAssertEqual(suenan.first, fecha(2026, 12, 29, 8))
+    let manana = hoy.mas(dias: 1)
+    XCTAssertEqual(h.tareas(manana, ahora: a(9)).map(\.id), ["desayuno", "paseo"])
+    XCTAssertTrue(h.quitadas(manana).isEmpty)
+
+    // Otra persona igual lo hizo: no se puede esconder.
+    var hecha = h
+    marcar(&hecha, "desayuno", "ema")
+    XCTAssertEqual(hecha.tareas(hoy, ahora: a(9)).first?.estado, .hecho)
+    XCTAssertTrue(hecha.quitadas(hoy).isEmpty)
+
+    h.borrar(id, equipo: "A", ahora: a(9))
+    XCTAssertEqual(h.tareas(hoy, ahora: a(9)).map(\.id), ["desayuno", "paseo"])
+  }
+
   func testUnTurnoDeAlguienQueYaNoEstaQuedaLibre() {
     var h = casa
     h.borrar("ema", equipo: "A", ahora: a(7))

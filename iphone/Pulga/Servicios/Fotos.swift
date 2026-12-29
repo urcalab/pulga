@@ -109,11 +109,11 @@ struct Camara: UIViewControllerRepresentable {
   }
 }
 
-// MARK: Fotos de paseos
+// MARK: Fotos de lo que se hizo
 
-/// Una foto de un paseo. Si no está en el teléfono la baja; mientras tanto, o si no
+/// Una foto de algo que se hizo. Si no está en el teléfono la baja; mientras tanto, o si no
 /// se puede, queda el recuadro.
-struct FotoDePaseo: View {
+struct FotoDeHecho: View {
   let id: String
   /// Con lado, una miniatura cuadrada; sin él, completa.
   var lado: CGFloat?
@@ -193,7 +193,7 @@ struct Ampliable: View {
   }
 }
 
-/// Las fotos de un paseo, con el botón para sumar otras al final.
+/// Las fotos de algo que se hizo, con el botón para sumar otras al final.
 struct TiraFotos: View {
   let ids: [String]
   var agregar: (([Data]) -> Void)?
@@ -208,35 +208,108 @@ struct TiraFotos: View {
     ScrollView(.horizontal) {
       HStack(spacing: 10) {
         ForEach(Array(ids.enumerated()), id: \.element) { i, id in
-          Button { abierta = Abierta(id: id) } label: { FotoDePaseo(id: id, lado: lado) }
+          Button { abierta = Abierta(id: id) } label: { FotoDeHecho(id: id, lado: lado) }
             .accessibilityLabel("Foto \(i + 1) de \(ids.count)")
         }
-        if let agregar, ids.count < FotoPaseo.maximas {
-          PedirFotos(
-            maximo: FotoPaseo.lado, cuantas: FotoPaseo.maximas - ids.count, alElegir: agregar
-          ) {
-            VStack(spacing: 6) {
-              Image(systemName: "camera.fill").font(.title3)
-              Text(ids.isEmpty ? "Agregar fotos" : "Agregar").font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-            }
-            .foregroundStyle(Color.acento)
-            .frame(width: lado, height: lado)
-            .background(Color.suave, in: .rect(cornerRadius: 14))
-          }
-        }
+        if let agregar { MasFotos(hay: ids.count, lado: lado, alElegir: agregar) }
       }
       .buttonStyle(.plain)
     }
     .scrollIndicators(.hidden)
     .scrollClipDisabled()
     .sheet(item: $abierta) { a in
-      VerFotoDePaseo(id: a.id, quitar: sePuedeQuitar(a.id) ? { quitar(a.id) } : nil)
+      VerFoto(id: a.id, quitar: sePuedeQuitar(a.id) ? { quitar(a.id) } : nil)
     }
   }
 }
 
-private struct VerFotoDePaseo: View {
+/// El recuadro para sumar fotos. Desaparece al llegar al máximo.
+private struct MasFotos: View {
+  let hay: Int
+  let lado: CGFloat
+  let alElegir: ([Data]) -> Void
+
+  var body: some View {
+    if hay < FotoHecho.maximas {
+      PedirFotos(maximo: FotoHecho.lado, cuantas: FotoHecho.maximas - hay, alElegir: alElegir) {
+        VStack(spacing: 6) {
+          Image(systemName: "camera.fill").font(.title3)
+          Text(hay == 0 ? "Agregar fotos" : "Agregar").font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(Color.acento)
+        .frame(width: lado, height: lado)
+        .background(Color.suave, in: .rect(cornerRadius: 14))
+      }
+    }
+  }
+}
+
+/// Fotos de algo que todavía no se guarda. Tocar una la quita.
+struct FotosNuevas: View {
+  @Binding var jpgs: [Data]
+  private let lado: CGFloat = 104
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 10) {
+        ForEach(Array(jpgs.enumerated()), id: \.element) { i, jpg in
+          Button { jpgs.remove(at: i) } label: {
+            Image(uiImage: UIImage(data: jpg) ?? UIImage()).resizable().scaledToFill()
+              .frame(width: lado, height: lado)
+              .clipShape(.rect(cornerRadius: 14))
+              .overlay(alignment: .topTrailing) {
+                Image(systemName: "xmark.circle.fill").font(.title3)
+                  .symbolRenderingMode(.palette).foregroundStyle(.white, Color.tinta).padding(6)
+              }
+          }
+          .accessibilityLabel("Quitar foto \(i + 1) de \(jpgs.count)")
+        }
+        MasFotos(hay: jpgs.count, lado: lado) { nuevas in
+          // La misma foto dos veces no aporta nada.
+          jpgs += nuevas.filter { !jpgs.contains($0) }
+        }
+      }
+      .buttonStyle(.plain)
+    }
+    .scrollIndicators(.hidden)
+    .scrollClipDisabled()
+  }
+}
+
+/// Las primeras fotos, para la lista del día. No se desplaza: ahí el gesto es de la fila.
+struct MuestraFotos: View {
+  let ids: [String]
+  let verTodas: () -> Void
+  @State private var abierta: Abierta?
+
+  private struct Abierta: Identifiable { let id: String }
+  private static let caben = 4
+
+  var body: some View {
+    let sobran = ids.count - Self.caben
+    HStack(spacing: 8) {
+      ForEach(Array(ids.prefix(Self.caben).enumerated()), id: \.element) { i, id in
+        let resto = i == Self.caben - 1 && sobran > 0
+        Button { if resto { verTodas() } else { abierta = Abierta(id: id) } } label: {
+          FotoDeHecho(id: id, lado: 60)
+            .overlay {
+              if resto {
+                Text("+\(sobran + 1)").font(.headline).foregroundStyle(.white)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+                  .background(.black.opacity(0.5), in: .rect(cornerRadius: 14))
+              }
+            }
+        }
+        .accessibilityLabel(resto ? "Ver las \(ids.count) fotos" : "Foto \(i + 1) de \(ids.count)")
+      }
+    }
+    .buttonStyle(.borderless)
+    .sheet(item: $abierta) { VerFoto(id: $0.id, quitar: nil) }
+  }
+}
+
+private struct VerFoto: View {
   let id: String
   let quitar: (() -> Void)?
   @Environment(\.dismiss) private var cerrar
@@ -244,7 +317,7 @@ private struct VerFotoDePaseo: View {
 
   var body: some View {
     NavigationStack {
-      FotoDePaseo(id: id)
+      FotoDeHecho(id: id)
         .navigationTitle("Foto").navigationBarTitleDisplayMode(.inline)
         .toolbar {
           if let quitar {

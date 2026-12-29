@@ -73,7 +73,9 @@ enum Tipo {
   static let veterinario = "veterinario"
   static let peso = "peso"
   static let foto = "foto"
-  static let fotoPaseo = "foto-paseo"
+  /// Partió siendo solo de paseos.
+  static let fotoHecho = "foto-paseo"
+  static let quitada = "quitada"
   static let ficha = "ficha"
 }
 

@@ -43,7 +43,7 @@ class TelefonosTest {
         assertTrue(e.message, texto in e.message)
     }
 
-    // Fotos de paseos
+    // Fotos
 
     private val jpg = byteArrayOf(-1, -40, 1, 2, 3)
     private val otra = byteArrayOf(9)
@@ -74,12 +74,67 @@ class TelefonosTest {
         assertTrue(servidor.fotos.values.none { it.second.contentEquals(jpg) || it.second.contentEquals(otra) })
 
         leo.sincronizar()
-        assertEquals("07:00 · Cami · 20 min · 2 fotos", leo.hogar!!.detalle(leo.hogar!!.hechos[0]))
+        assertEquals("07:00 · Cami · 20 min", leo.hogar!!.detalle(leo.hogar!!.hechos[0]))
         assertEquals(setOf(jpg.toList(), otra.toList()), ids.map { leo.foto(it)!!.toList() }.toSet())
         // Ya vistas, no necesitan señal. La que no se abrió, sí.
         servidor.sinSenal = true
         assertNotNull(leo.foto(ids[0]))
         assertNull(ema.foto(ids[0]))
+    }
+
+    @Test fun todoLoQueSeAnotaPuedeLlevarFotos() {
+        manada()
+        salieron()
+        ahora = hora(8, 5)
+        cami.marcarDesayuno()
+        val desayuno = cami.hogar!!.hechos[0]
+        cami.agregarFotos(listOf(jpg), desayuno)
+        ahora = hora(8, 15)
+        cami.anotar(Clase.OTRA, "Vomitó", listOf(jpg, otra))
+        cami.sincronizar()
+        assertEquals(
+            listOf(
+                "duenos: Desayuno de Luna | Cami lo marcó a las 08:05.",
+                "duenos: Cami anotó algo de Luna | Nota · 2 fotos · Vomitó"), salieron())
+        leo.sincronizar()
+        val nota = leo.hogar!!.extras(ahora.dia())[0]
+        assertEquals(1, leo.ids(desayuno).size)
+        assertEquals(2, leo.ids(nota).size)
+        assertTrue(leo.foto(leo.ids(desayuno)[0])!!.contentEquals(jpg))
+        leo.borrar(nota.id)
+        leo.sincronizar()
+        assertEquals(1, servidor.fotos.size)
+    }
+
+    @Test fun loQueNoVaLoSabenTodosYSePuedeDevolver() {
+        manada()
+        salieron()
+        ahora = hora(7)
+        fun cuantas() = listOf(leo, ema, cami).map { it.hogar!!.tareas(ahora.dia(), ahora).size }
+        fun quitar(p: Pulga, dia: java.time.LocalDate = ahora.dia()) = p.quitar(p.hogar!!.tareas(dia, ahora)[0])
+        assertFalse(cami.puedo(Tipo.QUITADA))
+        quitar(leo)
+        // A la vez, desde otro teléfono.
+        quitar(ema)
+        leo.sincronizar()
+        assertEquals(listOf("todos: Desayuno de Luna: hoy no va | Lo quitó Leo."), salieron())
+        listOf(ema, cami, leo).forEach { it.sincronizar() }
+        salieron()
+        assertEquals(listOf(0, 0, 0), cuantas())
+
+        ema.devolver(ema.hogar!!.quitadas(ahora.dia())[0], ahora.dia())
+        listOf(ema, cami, leo).forEach { it.sincronizar() }
+        assertEquals(listOf(1, 1, 1), cuantas())
+        // Corregir un día que ya pasó no es noticia.
+        ahora = hora(7, dia = 29)
+        quitar(leo, ahora.dia().minusDays(1))
+        leo.sincronizar()
+        assertEquals(emptyList<String>(), salieron())
+        // Si se arrepiente antes de que salga, no se cuenta.
+        quitar(leo)
+        leo.devolver(leo.hogar!!.quitadas(ahora.dia())[0], ahora.dia())
+        leo.sincronizar()
+        assertEquals(emptyList<String>(), salieron())
     }
 
     @Test fun dosPersonasSumanFotosAlMismoPaseoSinPisarse() {
@@ -96,7 +151,7 @@ class TelefonosTest {
         assertEquals(2, ema.ids(paseo).size)
         // No más de las que caben.
         leo.agregarFotos(List(20) { jpg }, paseo)
-        assertEquals(FotoPaseo.MAXIMAS, leo.ids(paseo).size)
+        assertEquals(FotoHecho.MAXIMAS, leo.ids(paseo).size)
     }
 
     @Test fun alBorrarUnaFotoOElPaseoSeBorraEnTodasPartes() {

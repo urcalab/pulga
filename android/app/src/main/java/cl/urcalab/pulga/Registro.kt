@@ -14,7 +14,9 @@ object Tipo {
     const val VETERINARIO = "veterinario"
     const val PESO = "peso"
     const val FOTO = "foto"
-    const val FOTO_PASEO = "foto-paseo"
+    /** Partió siendo solo de paseos. */
+    const val FOTO_HECHO = "foto-paseo"
+    const val QUITADA = "quitada"
     const val FICHA = "ficha"
 }
 

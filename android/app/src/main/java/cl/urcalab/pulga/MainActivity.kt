@@ -46,6 +46,7 @@ class MainActivity : Activity() {
         }
         barra = fila { setBackgroundColor(Color.WHITE) }
         setContentView(raiz)
+        deHecho = estado?.getString("hecho")
         if (estado == null) recibir(intent)
     }
 
@@ -223,9 +224,19 @@ class MainActivity : Activity() {
     private var alElegir: ((List<ByteArray>) -> Unit)? = null
     private var maximo = 0
     private var cuantas = 1
+    /** De qué es la foto que se está sacando. */
+    private var deHecho: String? = null
 
-    fun pedirFotos(camara: Boolean, maximo: Int, cuantas: Int = 1, listo: (List<ByteArray>) -> Unit) {
+    override fun onSaveInstanceState(estado: Bundle) {
+        super.onSaveInstanceState(estado)
+        estado.putString("hecho", deHecho)
+    }
+
+    fun pedirFotos(
+        camara: Boolean, maximo: Int, cuantas: Int = 1, hecho: String? = null, listo: (List<ByteArray>) -> Unit,
+    ) {
         alElegir = listo
+        deHecho = hecho
         this.maximo = maximo
         this.cuantas = cuantas
         val i = if (camara) {
@@ -247,12 +258,16 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
         // La cámara ocupa mucha memoria y el teléfono puede haber cerrado Pulga mientras tanto: la
-        // foto de un paseo en curso igual se guarda.
-        val listo = alElegir ?: pulga.paseo?.takeIf { codigo == CAMARA }?.let {
-            maximo = FotoPaseo.LADO
-            { jpgs -> pulga.agregarFotos(jpgs) }
-        } ?: return
+        // foto de algo ya marcado o de un paseo en curso igual se guarda.
+        if (alElegir == null && codigo == CAMARA) {
+            maximo = FotoHecho.LADO
+            val hecho = pulga.hogar?.get(deHecho)?.let(::Hecho)
+            if (hecho != null) alElegir = { pulga.agregarFotos(it, hecho) }
+            else if (pulga.paseo != null) alElegir = { pulga.agregarFotos(it) }
+        }
+        val listo = alElegir ?: return
         alElegir = null
+        deHecho = null
         if (resultado != RESULT_OK) return
         val uris = when {
             codigo == CAMARA -> listOf(FotoTemporal.URI)

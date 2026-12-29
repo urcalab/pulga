@@ -91,7 +91,7 @@ const TELEFONOS = `
     destino TEXT NOT NULL           -- a dónde le mandan notificaciones Apple o Google
   )`
 
-// Las fotos de los paseos van a R2, cifradas como todo lo demás. Aquí queda de quién es cada una
+// Las fotos van a R2, cifradas como todo lo demás. Aquí queda de quién es cada una
 // y cuáles falta borrar allá.
 const FOTOS = `
   CREATE TABLE IF NOT EXISTS fotos (
@@ -163,7 +163,7 @@ export class Manada {
     })
   }
 
-  /** Una foto de un paseo: subirla, bajarla o borrarla. */
+  /** Una foto: subirla, bajarla o borrarla. */
   async foto(pedido, manada, id) {
     exigir(esId(id), 400, 'invalido')
     const token = pedido.headers.get('authorization')?.replace(/^Bearer /, '')

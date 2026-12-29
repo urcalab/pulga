@@ -31,7 +31,10 @@ extension Hogar {
   func tareas(_ dia: Date, ahora: Date) -> [Tarea] {
     let fecha = dia.iso
     let porRutina = Dictionary(grouping: hechos.filter { $0.fecha == fecha }) { $0.rutina }
+    let fuera = Set(quitadas.filter { $0.fecha == fecha }.map(\.rutina))
     return rutinas.compactMap { r in
+      // Si igual se hizo, manda lo hecho.
+      if fuera.contains(r.id), porRutina[r.id] == nil { return nil }
       let cuando = dia.con(hora: r.hora)
       let hechos = (porRutina[r.id] ?? []).sorted { $0.inicio < $1.inicio }
       let yaPaso =
@@ -47,6 +50,15 @@ extension Hogar {
         rutina: r, cuando: cuando, hechos: hechos,
         responsable: persona(r.turnos["\(dia.diaDeSemana)"]), estado: estado, yaPaso: yaPaso)
     }
+  }
+
+  /// Las que alguien quitó de ese día, para poder devolverlas.
+  func quitadas(_ dia: Date) -> [Rutina] {
+    let fecha = dia.iso
+    let fuera = Set(quitadas.filter { $0.fecha == fecha }.map(\.rutina))
+    if fuera.isEmpty { return [] }
+    let hechas = Set(hechos.filter { $0.fecha == fecha }.map(\.rutina))
+    return rutinas.filter { fuera.contains($0.id) && !hechas.contains($0.id) }
   }
 
   /// Lo que se hizo ese día sin ser parte de la rutina.

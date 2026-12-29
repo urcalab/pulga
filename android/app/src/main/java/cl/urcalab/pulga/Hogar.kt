@@ -48,11 +48,13 @@ class Hogar(
      * uno que no lo parezca no se usa.
      */
     val fotos
-        get() = de(Tipo.FOTO_PASEO, ::FotoPaseo).filter { FotoPaseo.NOMBRE.matches(it.id) }
+        get() = de(Tipo.FOTO_HECHO, ::FotoHecho).filter { FotoHecho.NOMBRE.matches(it.id) }
             .sortedWith(compareBy({ it.r.marca }, { it.id }))
     fun fotosDe(hecho: String) = fotos.filter { it.hecho == hecho }
 
-    /** Las de paseos que alguien desmarcó sin poder borrar la foto de otra persona. */
+    val quitadas get() = de(Tipo.QUITADA, ::Quitada)
+
+    /** Las de algo que alguien desmarcó sin poder borrar la foto de otra persona. */
     val fotosSueltas get() = fotos.filter { registros[it.hecho]?.borrado == true }
 
     fun persona(id: String?) = this[id]?.takeIf { it.tipo == Tipo.PERSONA }?.let(::Persona)
@@ -93,7 +95,7 @@ class Hogar(
     fun fusionar(otros: List<Registro>, autor: String? = null, rol: Rol = Rol.DUENO): ResumenFusion {
         val resumen = ResumenFusion()
         fun permitido(r: Registro) =
-            rol.edita(r.tipo) || ((r.tipo == Tipo.HECHO || r.tipo == Tipo.FOTO_PASEO) &&
+            rol.edita(r.tipo) || ((r.tipo == Tipo.HECHO || r.tipo == Tipo.FOTO_HECHO) &&
                 autor != null && r.texto("persona") == autor)
         for (nuevo in otros) {
             val actual = registros[nuevo.id]

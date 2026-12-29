@@ -42,9 +42,9 @@ fun LinearLayout.hoy(act: MainActivity, h: Hogar) {
                     })
                 }, 0, peso = 1f)
                 val n = paseo.fotos.size
-                if (n < FotoPaseo.MAXIMAS) poner(act.secundario(
+                if (n < FotoHecho.MAXIMAS) poner(act.secundario(
                     act.conIcono(Icono.CAMARA, if (n == 0) "" else "$n").trim()) {
-                    act.pedirFotos(camara = true, FotoPaseo.LADO) { p.agregarFotos(it) }
+                    act.pedirFotos(camara = true, FotoHecho.LADO) { p.agregarFotos(it) }
                 }.apply {
                     contentDescription = if (n == 0) "Sacar foto" else "Sacar otra foto, van $n"
                     background = act.forma(0xFFFFFFFF.toInt(), 26)
@@ -81,11 +81,61 @@ fun LinearLayout.hoy(act: MainActivity, h: Hogar) {
         vacio("Este día no hay nada en la rutina.")
     }
     for (t in tareas) tarea(act, h, t)
-    for (e in h.extras(dia)) {
+    for (e in h.extras(dia)) extra(act, h, e)
+    val fuera = h.quitadas(dia)
+    if (fuera.isNotEmpty()) poner(act.fila {
+        // Para devolverla si fue sin querer.
+        poner(act.texto("${if (fuera.size == 1) "No va" else "No van"}: ${fuera.joinToString { it.titulo }}", 15f, GRIS), 0, peso = 1f)
+        if (p.puedo(Tipo.QUITADA)) poner(act.enlace("Devolver") {
+            if (fuera.size == 1) p.devolver(fuera[0], dia)
+            else android.app.AlertDialog.Builder(act).setTitle("Devolver")
+                .setItems(fuera.map { "${it.titulo}, ${it.hora}" }.toTypedArray()) { _, i -> p.devolver(fuera[i], dia) }
+                .show()
+        })
+        minimumHeight = act.dp(56)
+    })
+}
+
+/** La fila con sus fotos, y lo que hace al deslizarla si hay algo que se pueda hacer. */
+private fun LinearLayout.deslizable(
+    act: MainActivity, otra: Pair<String, () -> Unit>?, vuelve: Boolean, armar: LinearLayout.() -> Unit,
+) {
+    val caja = act.columna(armar)
+    poner(if (otra == null) caja else Deslizable(act, caja, otra.first, vuelve, otra.second))
+    linea()
+}
+
+private fun borrar(act: MainActivity, nombre: String, e: Hecho): Pair<String, () -> Unit>? {
+    if (!act.pulga.puedeDeshacer(e)) return null
+    return nombre to {
+        val fotos = act.pulga.hogar?.fotosDe(e.id).orEmpty()
+        act.preguntar(
+            "¿$nombre «${e.titulo}»?", if (fotos.isEmpty()) "No se puede recuperar." else "También se borran sus fotos.",
+            nombre) { act.pulga.borrar(e.id) }
+    }
+}
+
+private fun LinearLayout.camara(act: MainActivity, h: Hogar, e: Hecho) {
+    val quedan = FotoHecho.MAXIMAS - h.fotosDe(e.id).size
+    if (quedan > 0 && act.pulga.yo?.rol != Rol.VETERINARIA) poner(
+        act.botonIcono(Icono.CAMARA, "Agregar fotos a ${e.titulo}") {
+            act.sumarFotos(quedan, e.id) { act.pulga.agregarFotos(it, e) }
+        })
+}
+
+private fun LinearLayout.muestra(act: MainActivity, h: Hogar, hechos: List<Hecho>) {
+    val ids = hechos.flatMap { h.fotosDe(it.id) }.map { it.id }
+    if (ids.isNotEmpty()) muestraFotos(act, ids) { verHecho(act, hechos.last()) }
+}
+
+private fun LinearLayout.extra(act: MainActivity, h: Hogar, e: Hecho) {
+    val otra = borrar(act, "Borrar", e)
+    deslizable(act, otra, vuelve = true) {
         renglon(e.titulo, h.detalle(e), act.icono(e.clase.icono), tocar = { verHecho(act, e) }) {
+            camara(act, h, e)
             poner(act.icono(Icono.ADELANTE, 24f, GRIS), 48)
-        }
-        linea()
+        }.getChildAt(0).comoBoton(otra)
+        muestra(act, h, listOf(e))
     }
 }
 
@@ -123,61 +173,48 @@ private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
     val detalle =
         if (hecha) t.hechos.joinToString("\n") { h.detalle(it) }
         else listOfNotNull(t.rutina.hora, "hoy ya pasó".takeIf { t.yaPaso }, toca, t.rutina.detalle).joinToString(" · ")
-    renglon(t.rutina.titulo, detalle, act.icono(
-        t.rutina.clase.icono, color = if (t.estado == EstadoTarea.ATRASADO) ROJO else TINTA),
-        alerta = t.estado == EstadoTarea.ATRASADO
-    ) {
-        if (t.rutina.clase == Clase.PASEO && !hecha && act.atras == 0 && p.ajustes.paseo == null) {
-            poner(act.botonIcono(Icono.EMPEZAR, "Empezar ${t.rutina.titulo}") { p.empezarPaseo(t.rutina) })
-        }
-        poner(act.fila {
-            gravity = Gravity.CENTER
-            contentDescription = if (hecha) "${t.rutina.titulo}, listo" else "Marcar ${t.rutina.titulo}"
-            accessibilityDelegate = object : View.AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(
-                    v: View, i: android.view.accessibility.AccessibilityNodeInfo,
-                ) {
-                    super.onInitializeAccessibilityNodeInfo(v, i)
-                    i.className = Button::class.java.name
+    val ultimo = t.hechos.lastOrNull()
+    val otra =
+        if (ultimo != null) borrar(act, "Desmarcar", ultimo)
+        else if (p.puedo(Tipo.QUITADA)) "Quitar" to { p.quitar(t) } else null
+    deslizable(act, otra, vuelve = hecha) {
+        renglon(t.rutina.titulo, detalle, act.icono(
+            t.rutina.clase.icono, color = if (t.estado == EstadoTarea.ATRASADO) ROJO else TINTA),
+            alerta = t.estado == EstadoTarea.ATRASADO
+        ) {
+            if (ultimo != null) camara(act, h, ultimo)
+            if (t.rutina.clase == Clase.PASEO && !hecha && act.atras == 0 && p.ajustes.paseo == null) {
+                poner(act.botonIcono(Icono.EMPEZAR, "Empezar ${t.rutina.titulo}") { p.empezarPaseo(t.rutina) })
+            }
+            poner(act.fila {
+                gravity = Gravity.CENTER
+                contentDescription = if (hecha) "${t.rutina.titulo}, listo" else "Marcar ${t.rutina.titulo}"
+                comoBoton(otra)
+                poner((if (hecha) act.icono(Icono.LISTO, 20f) else View(act)).apply {
+                    background =
+                        if (hecha) act.forma(NARANJO, 17) else act.forma(0xFFFFFFFF.toInt(), 17, GRIS)
+                }, 34, 34)
+                setOnClickListener {
+                    if (ultimo != null) return@setOnClickListener verHecho(act, ultimo)
+                    it.performHapticFeedback(
+                        if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
+                        else HapticFeedbackConstants.VIRTUAL_KEY)
+                    p.marcar(t)
                 }
-            }
-            poner((if (hecha) act.icono(Icono.LISTO, 20f) else View(act)).apply {
-                background =
-                    if (hecha) act.forma(NARANJO, 17) else act.forma(0xFFFFFFFF.toInt(), 17, GRIS)
-            }, 34, 34)
-            setOnClickListener {
-                val ultimo = t.hechos.lastOrNull()
-                if (ultimo != null) return@setOnClickListener verHecho(act, ultimo)
-                it.performHapticFeedback(
-                    if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
-                    else HapticFeedbackConstants.VIRTUAL_KEY)
-                p.marcar(t)
-            }
-        }, 48, 48)
+            }, 48, 48)
+        }
+        muestra(act, h, t.hechos)
+        if (t.repetida) {
+            val n = t.hechos.size
+            poner(act.texto(act.conIcono(
+                Icono.ALERTA,
+                if (t.rutina.clase == Clase.MEDICAMENTO) "Se marcó $n veces: revisen que no haya sido doble dosis."
+                else "Se marcó $n veces: puede que haya comido doble."), 15f, ROJO)).setPadding(0, 0, 0, act.dp(10))
+        }
     }
-    if (t.repetida) {
-        val n = t.hechos.size
-        poner(act.texto(act.conIcono(
-            Icono.ALERTA,
-            if (t.rutina.clase == Clase.MEDICAMENTO) "Se marcó $n veces: revisen que no haya sido doble dosis."
-            else "Se marcó $n veces: puede que haya comido doble."), 15f, ROJO)).setPadding(0, 0, 0, act.dp(10))
-    }
-    linea()
 }
 
 private fun verHecho(act: MainActivity, e: Hecho) {
-    val p = act.pulga
-    if (e.clase == Clase.PASEO) return verPaseo(act, e)
-    val puede = p.puedeDeshacer(e)
-    val b = android.app.AlertDialog.Builder(act).setTitle(e.titulo).setMessage(
-        (p.hogar?.detalle(e) ?: "") +
-            if (puede) "" else "\n\nSolo un dueño puede desmarcar lo que anotó otra persona.")
-        .setPositiveButton("Listo", null)
-    if (puede) b.setNegativeButton("Desmarcar") { _, _ -> p.borrar(e.id) }
-    b.show()
-}
-
-private fun verPaseo(act: MainActivity, e: Hecho) {
     val p = act.pulga
     Hoja(act, e.titulo, "Listo").apply {
         pintar = {
@@ -187,15 +224,17 @@ private fun verPaseo(act: MainActivity, e: Hecho) {
             if (h?.get(e.id) == null) dismiss()
             else {
                 val fotos = h.fotosDe(e.id)
-                // Quien ve el paseo puede sumar las suyas, aunque lo haya anotado otra persona.
+                // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
                 val agrega = p.yo?.rol != Rol.VETERINARIA
                 cuerpo.poner(act.texto(h.detalle(e)), arriba = 12)
                 if (agrega || fotos.isNotEmpty()) cuerpo.tiraFotos(
                     act, fotos.map { it.id }, if (agrega) { jpgs -> p.agregarFotos(jpgs, e) } else null,
-                    { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar)
-                if (p.puedeDeshacer(e)) cuerpo.poner(act.secundario("Desmarcar") {
-                    dismiss()
-                    p.borrar(e.id)
+                    { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar, e.id)
+                val verbo = if (e.rutina == null) "Borrar" else "Desmarcar"
+                if (p.puedeDeshacer(e)) cuerpo.poner(act.secundario(verbo) {
+                    val borrar = { dismiss(); p.borrar(e.id) }
+                    if (fotos.isEmpty()) borrar()
+                    else act.preguntar("¿$verbo «${e.titulo}»?", "También se borran sus fotos.", verbo, borrar)
                 }, arriba = 24)
                 else cuerpo.poner(act.texto(
                     "Solo un dueño puede desmarcar lo que anotó otra persona.", color = GRIS), arriba = 24)
@@ -208,19 +247,18 @@ private fun verPaseo(act: MainActivity, e: Hecho) {
 private fun anotarExtra(act: MainActivity) {
     var clase = Clase.COMIDA
     var nota = ""
-    Editor(act, "Anotar algo", "Anotar", { true }, {
-        val p = act.pulga
-        val ahora = p.ahora()
-        p.guardar(
-            Tipo.HECHO,
-            datos(
-                "clase" to clase.clave, "titulo" to if (clase == Clase.OTRA) "Nota" else "${clase.nombre} extra",
-                "fecha" to ahora.dia().toString(), "inicio" to ahora, "persona" to p.yo?.id,
-                "nota" to nota.oNada()))
-    }).apply {
+    val fotos = ArrayList<ByteArray>()
+    Editor(act, "Anotar algo", "Anotar", { true }, { act.pulga.anotar(clase, nota.oNada(), fotos) }).apply {
         elegir("Qué fue", Clase.entries.map { it.nombre to it }, clase) { clase = it }
         campo("Nota", "", varias = true) { nota = it }
         pie("Por ejemplo: un premio, vomitó, jugó en la plaza.")
+        grupo("Fotos")
+        val tira = cuerpo.poner(act.columna {})
+        fun dibujar() {
+            tira.removeAllViews()
+            tira.fotosNuevas(act, fotos) { cambio(); dibujar() }
+        }
+        dibujar()
         mostrar()
     }
 }

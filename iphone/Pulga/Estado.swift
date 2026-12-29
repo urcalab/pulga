@@ -174,21 +174,49 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   func puedeDeshacer(_ h: Hecho) -> Bool { puedo(Tipo.hecho) || h.persona == yo?.id }
 
-  // MARK: Fotos de paseos
+  /// Algo que no es parte de la rutina.
+  func anotar(_ clase: Clase, nota: String?, fotos: [Data]) {
+    guard let h = hogar else { return }
+    let ahora = ahora()
+    let id = UUID().uuidString.lowercased()
+    // Las fotos van antes para que la novedad las cuente.
+    for f in guardarFotos(fotos.prefix(FotoHecho.maximas), en: h.id) { anotarFoto(f, de: id) }
+    guardar(
+      Tipo.hecho,
+      [
+        "clase": .texto(clase.rawValue),
+        "titulo": .texto(clase == .otra ? "Nota" : "\(clase.nombre) extra"),
+        "fecha": .texto(ahora.iso), "inicio": .entero(ahora.ms), "persona": Valor(yo?.id),
+        "nota": Valor(nota),
+      ], id: id)
+  }
 
-  func puedeBorrar(_ f: FotoPaseo) -> Bool { puedo(Tipo.fotoPaseo) || f.persona == yo?.id }
+  /// Saca la tarea de ese día. El horario no cambia.
+  func quitar(_ t: Tarea) {
+    let fecha = t.cuando.iso
+    guardar(
+      Tipo.quitada,
+      ["rutina": .texto(t.rutina.id), "fecha": .texto(fecha), "persona": Valor(yo?.id)],
+      id: Quitada.id(t.rutina.id, fecha))
+  }
 
-  /// Suma fotos a un paseo que ya terminó.
+  func devolver(_ r: Rutina, _ dia: Date) { borrar(Quitada.id(r.id, dia.iso)) }
+
+  // MARK: Fotos
+
+  func puedeBorrar(_ f: FotoHecho) -> Bool { puedo(Tipo.fotoHecho) || f.persona == yo?.id }
+
+  /// Suma fotos a algo que ya se marcó.
   func agregarFotos(_ jpgs: [Data], a hecho: Hecho) {
     guard let h = hogar else { return }
-    let caben = max(0, FotoPaseo.maximas - h.fotos(de: hecho.id).count)
+    let caben = max(0, FotoHecho.maximas - h.fotos(de: hecho.id).count)
     for id in guardarFotos(jpgs.prefix(caben), en: h.id) { anotarFoto(id, de: hecho.id) }
   }
 
   /// Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app.
   func agregarFotos(_ jpgs: [Data]) {
     guard let p = paseo else { return }
-    let ids = guardarFotos(jpgs.prefix(max(0, FotoPaseo.maximas - p.fotos.count)), en: p.hogar)
+    let ids = guardarFotos(jpgs.prefix(max(0, FotoHecho.maximas - p.fotos.count)), en: p.hogar)
     cambiarAjustes { $0.paseo?.fotos += ids }
   }
 
@@ -206,10 +234,10 @@ enum Conexion { case alDia, sinConexion, lleno }
   }
 
   private func anotarFoto(_ id: String, de hecho: String) {
-    guardar(Tipo.fotoPaseo, ["hecho": .texto(hecho), "persona": Valor(yo?.id)], id: id)
+    guardar(Tipo.fotoHecho, ["hecho": .texto(hecho), "persona": Valor(yo?.id)], id: id)
   }
 
-  private func quitar(_ f: FotoPaseo, de h: inout Hogar) {
+  private func quitar(_ f: FotoHecho, de h: inout Hogar) {
     h.borrar(f.id, equipo: ajustes.equipo, ahora: ahora())
     // Aunque no haya alcanzado a subir: puede ir en camino.
     h.enlace?.fotosPorBorrar.append(f.id)

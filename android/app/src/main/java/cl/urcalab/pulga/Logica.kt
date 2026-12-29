@@ -40,7 +40,10 @@ class Reparto(var comidas: Int = 0, var paseos: Int = 0, var caminado: Long = 0)
 
 fun Hogar.tareas(dia: LocalDate, ahora: Long): List<Tarea> {
     val porRutina = hechos.filter { it.fecha == dia.toString() }.groupBy { it.rutina }
+    val fuera = quitadas.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
     return rutinas.mapNotNull { r ->
+        // Si igual se hizo, manda lo hecho.
+        if (r.id in fuera && r.id !in porRutina) return@mapNotNull null
         val cuando = dia.a(r.hora)
         val hechos = porRutina[r.id].orEmpty().sortedBy { it.inicio }
         val yaPaso = hechos.isEmpty() && dia == ahora.dia() && cuando < ahora && r.toca(dia) && r.parteDespues(dia)
@@ -53,6 +56,14 @@ fun Hogar.tareas(dia: LocalDate, ahora: Long): List<Tarea> {
         }
         Tarea(r, cuando, hechos, persona(r.turno(dia.dayOfWeek.value)), estado, yaPaso)
     }
+}
+
+/** Las que alguien quitó de ese día, para poder devolverlas. */
+fun Hogar.quitadas(dia: LocalDate): List<Rutina> {
+    val fuera = quitadas.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
+    if (fuera.isEmpty()) return emptyList()
+    val hechas = hechos.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
+    return rutinas.filter { it.id in fuera && it.id !in hechas }
 }
 
 /** Lo que se hizo ese día sin ser parte de la rutina. */
@@ -212,11 +223,11 @@ fun leerKilos(texto: String): Double? =
 
 fun Hogar.detalle(h: Hecho) = listOfNotNull(
     h.inicio.hora(), persona(h.persona)?.nombre ?: "Alguien", h.duracion?.let(::duracionTexto),
-    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, cuantasFotos(h), h.nota,
+    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, h.nota,
 ).joinToString(" · ")
 
 fun Hogar.cuantasFotos(h: Hecho): String? {
-    val n = if (h.clase == Clase.PASEO) fotosDe(h.id).size else 0
+    val n = fotosDe(h.id).size
     return if (n == 0) null else if (n == 1) "1 foto" else "$n fotos"
 }
 

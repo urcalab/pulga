@@ -44,6 +44,7 @@
 		8DAF66485E9940D60609B747 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709644AC995CCD2B69AAFE41 /* Video.swift */; };
 		A206F77949D78AFB15D86871 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E8076D25EFEF0B6B531C24 /* Agenda.swift */; };
 		A2486EB6A5FD5A84FEC7A944 /* Bienvenida.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32082574CEEAAE23814E259C /* Bienvenida.swift */; };
+		A2915F8C88685B907B607997 /* Subidas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 743A8F3353FA0D995FD8F318 /* Subidas.swift */; };
 		AE7CE0A6D1D6EB67773BAA38 /* Estado.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0985ACBB577D5B3921DC3F4 /* Estado.swift */; };
 		B09CC36704881D10DD1126EA /* Salud.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFC8F68E838653EEDB3D395E /* Salud.swift */; };
 		BF094373DDC56F3DD836A220 /* Red.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544F182E1DDA2FF93F06FDCE /* Red.swift */; };
@@ -126,6 +127,7 @@
 		677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiciosTelefono.swift; sourceTree = "<group>"; };
 		709644AC995CCD2B69AAFE41 /* Video.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
 		71A08680CD6A93AA49D69C64 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		743A8F3353FA0D995FD8F318 /* Subidas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Subidas.swift; sourceTree = "<group>"; };
 		7497E722BF36C3EBE388E2B0 /* Enlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enlace.swift; sourceTree = "<group>"; };
 		7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Comun.xcassets; sourceTree = "<group>"; };
 		7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PulgaAvisos.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -196,6 +198,7 @@
 				967F8B4049A082EBBCF22D0F /* Fotos.swift */,
 				544F182E1DDA2FF93F06FDCE /* Red.swift */,
 				677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */,
+				743A8F3353FA0D995FD8F318 /* Subidas.swift */,
 				709644AC995CCD2B69AAFE41 /* Video.swift */,
 			);
 			path = Servicios;
@@ -527,6 +530,7 @@
 				173AFE8DEFACCC0B20288A7E /* Rutina.swift in Sources */,
 				B09CC36704881D10DD1126EA /* Salud.swift in Sources */,
 				8D163048321FC55195D36BB6 /* ServiciosTelefono.swift in Sources */,
+				A2915F8C88685B907B607997 /* Subidas.swift in Sources */,
 				342F1431C27C63F5322CC4FA /* Textos.swift in Sources */,
 				8DAF66485E9940D60609B747 /* Video.swift in Sources */,
 			);

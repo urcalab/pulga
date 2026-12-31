@@ -274,12 +274,18 @@ class Telefono(private val app: App) : Servicios {
 
     private fun agendarSync() {
         val tareas = app.getSystemService(JobScheduler::class.java)
-        if (!hayManada()) return tareas.cancel(TAREA)
-        if (tareas.getPendingJob(TAREA) != null) return
-        tareas.schedule(
-            JobInfo.Builder(TAREA, ComponentName(app, TareaSync::class.java))
-                .setPeriodic(30 * MINUTO).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true).build())
+        if (!hayManada()) {
+            tareas.cancel(TAREA)
+            return tareas.cancel(VIDEOS)
+        }
+        fun agendar(tarea: Int, cambio: JobInfo.Builder.() -> Unit) {
+            if (tareas.getPendingJob(tarea) == null) tareas.schedule(
+                JobInfo.Builder(tarea, ComponentName(app, TareaSync::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).apply(cambio).build())
+        }
+        agendar(TAREA) { setPeriodic(30 * MINUTO) }
+        // Un video tarda, y sin esto Android congela la app poco después de que se cierra.
+        if (app.pulga.faltanVideos()) agendar(VIDEOS) {}
     }
 
     private companion object {
@@ -288,6 +294,8 @@ class Telefono(private val app: App) : Servicios {
         const val TAREA = 1
     }
 }
+
+const val VIDEOS = 2
 
 /** La hora de un aviso, o el teléfono se reinició: [App] ya vuelve a programar todo al partir. */
 class Alarma : BroadcastReceiver() {
@@ -299,10 +307,10 @@ class Alarma : BroadcastReceiver() {
 
 class TareaSync : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
-        app.telefono.sincronizar { jobFinished(p, false) }
+        app.telefono.sincronizar { jobFinished(p, p.jobId == VIDEOS && app.pulga.faltanVideos()) }
         return true
     }
-    override fun onStopJob(p: JobParameters) = false
+    override fun onStopJob(p: JobParameters) = p.jobId == VIDEOS
 }
 
 /** Dónde la cámara deja la foto o el video. Solo existen esos dos archivos. */

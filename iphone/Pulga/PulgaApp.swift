@@ -13,7 +13,20 @@ final class Delegado: NSObject, UIApplicationDelegate {
     for u in quedaron ?? [] where (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
       try? f.removeItem(at: u)
     }
+    Subidas.compartidas.abrir()
     return true
+  }
+
+  /// Terminó de subir un video con la app cerrada.
+  func application(
+    _ app: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler: @escaping () -> Void
+  ) {
+    Subidas.compartidas.alEntregarTodo = {
+      Task {
+        await PulgaApp.entregarVideos()
+        completionHandler()
+      }
+    }
   }
 
   func application(
@@ -48,6 +61,12 @@ struct PulgaApp: App {
     try? BGTaskScheduler.shared.submit(pedido)
   }
 
+  /// Deja el próximo video en manos del sistema, sin esperar a que llegue: iOS da pocos segundos.
+  @MainActor static func entregarVideos() async {
+    Task { await pulga.subirVideos() }
+    try? await Task.sleep(for: .seconds(5))
+  }
+
   @MainActor static let pulga = Pulga(.delTelefono, ServiciosTelefono(), RedPulga())
   @UIApplicationDelegateAdaptor private var delegado: Delegado
   private var pulga: Pulga { Self.pulga }
@@ -63,7 +82,7 @@ struct PulgaApp: App {
     // corre lo decide iOS.
     .backgroundTask(.appRefresh(PulgaApp.tarea)) {
       await pulga.sincronizar()
-      await pulga.subirVideos()
+      await PulgaApp.entregarVideos()
       await PulgaApp.agendar()
     }
   }

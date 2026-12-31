@@ -23,7 +23,7 @@ protocol Red: Sendable {
   func subir(_ ruta: String, token: String, _ datos: Data) async throws -> Respuesta
   /// Nil si no está.
   func bajar(_ ruta: String, token: String) async throws -> Data?
-  /// Un video ya cifrado, de archivo a archivo.
+  /// Un video ya cifrado. Sigue aunque se cierre la app; pedirlo otra vez espera al que ya va en camino.
   func subir(_ ruta: String, token: String, archivo: URL) async throws -> Respuesta
   /// Nil si no está. El archivo que entrega es temporal y lo borra quien lo pidió.
   func bajarArchivo(_ ruta: String, token: String) async throws -> URL?
@@ -54,8 +54,7 @@ struct RedPulga: Red {
   }
 
   func subir(_ ruta: String, token: String, archivo: URL) async throws -> Respuesta {
-    let (datos, r) = try await Self.sesion.upload(for: pedido("PUT", ruta, token), fromFile: archivo)
-    return try respuesta((estado(r), datos))
+    try respuesta(await Subidas.compartidas.subir(pedido("PUT", ruta, token), archivo, como: ruta))
   }
 
   func bajarArchivo(_ ruta: String, token: String) async throws -> URL? {

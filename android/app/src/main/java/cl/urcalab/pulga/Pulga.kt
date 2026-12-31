@@ -517,15 +517,19 @@ class Pulga(
         }
     }
 
+    fun faltanVideos() = servicios.enPrincipal { hogares.any { videoPorSubir(it.id) != null } }
+
+    private fun videoPorSubir(id: String): Triple<Hogar, Enlace, String>? {
+        val h = hogares.find { it.id == id } ?: return null
+        val e = h.enlace
+        if (videosLlenos || e == null || !e.creada || e.fuera) return null
+        // Los del paseo en curso esperan a que termine.
+        return almacen.videosSinSubir(id).firstOrNull { h[it] != null }?.let { Triple(h, e, it) }
+    }
+
     /** Falso si no queda ninguno, o si hay que dejarlo para la próxima vuelta. */
     private fun subirVideo(id: String, red: Red): Boolean {
-        val (h, e, video) = servicios.enPrincipal {
-            val h = hogares.find { it.id == id }
-            val e = h?.enlace
-            if (videosLlenos || h == null || e == null || !e.creada || e.fuera) null
-            // Los del paseo en curso esperan a que termine.
-            else almacen.videosSinSubir(id).firstOrNull { h[it] != null }?.let { Triple(h, e, it) }
-        } ?: return false
+        val (h, e, video) = servicios.enPrincipal { videoPorSubir(id) } ?: return false
         val abierto = almacen.video(video, id) ?: return false
         val cerrado = temporal()
         val estado = try {

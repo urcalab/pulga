@@ -97,7 +97,8 @@ portada, y el video va en otro archivo con el mismo id terminado en `-video`. Un
 conoce muestra la portada. Se cifra por trozos de 1 MB, porque entero no cabe en la memoria de un
 teléfono: cada trozo lleva autenticado `<manada>/<id>.mp4/<número>/<cuántos son>`.
 
-Sube aparte de la sincronización, para que lo que se marca no lo espere, y se baja al abrirlo. Hay
+Sube aparte de la sincronización, para que lo que se marca no lo espere, y se baja al abrirlo. Lo hace
+el sistema (`Subidas.swift` en iPhone, `TareaSync` en Android), así que sigue aunque se cierre la app. Hay
 2 GB por manada solo para videos, unas dos horas. Si se llenan, los nuevos quedan en el teléfono que
 los grabó hasta que se borre alguno. Borrar la portada borra también el video.
 

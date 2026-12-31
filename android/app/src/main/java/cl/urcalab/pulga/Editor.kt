@@ -224,7 +224,7 @@ class Editor(
             }
             val texto = if (actual == null) agregar else "Cambiar foto"
             caja.poner(act.enlace(act.conIcono(Icono.CAMARA, texto)) {
-                act.elegirFoto(maximo, actual != null) {
+                act.elegirFoto(maximo, if (redonda != null) Marco.REDONDO else Marco.LIBRE, actual) {
                     actual = it
                     alCambiar(it)
                     cambio()

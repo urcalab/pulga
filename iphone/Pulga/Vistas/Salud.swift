@@ -401,7 +401,7 @@ private struct EditorMascota: View {
   var body: some View {
     Editor(titulo: "Su ficha", listo: campos["nombre"]?.oNada != nil, guardar: guardar) {
       Section {
-        ElegirFoto(maximo: 512, jpg: $foto) {
+        ElegirFoto(maximo: Persona.ladoCara, marco: .redondo, jpg: $foto) {
           VStack {
             FotoMascota(jpg: foto, lado: 104)
             Text(foto == nil ? "Agregar foto" : "Cambiar foto")

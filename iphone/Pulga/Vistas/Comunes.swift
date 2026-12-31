@@ -35,7 +35,7 @@ extension View {
   // con el color de acento y sobre un botón de color no se lee.
   func principal() -> some View {
     labelStyle(.titleAndIcon).buttonStyle(.borderedProminent).controlSize(.large).tint(.naranjo)
-      .foregroundStyle(Color.tinta).fontWeight(.bold)
+      .foregroundStyle(.white).fontWeight(.bold)
   }
 
   func secundario() -> some View {
@@ -193,7 +193,7 @@ extension View {
       if si {
         Image(systemName: "camera.fill").font(.system(size: 10, weight: .bold))
           .foregroundStyle(.white).frame(width: 22, height: 22)
-          .background(Color.acento, in: .circle).overlay { Circle().stroke(.white, lineWidth: 2) }
+          .background(Color.naranjo, in: .circle).overlay { Circle().stroke(.white, lineWidth: 2) }
           .offset(x: 4, y: 2)
       }
     }

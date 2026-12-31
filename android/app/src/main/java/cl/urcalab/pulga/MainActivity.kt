@@ -22,7 +22,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import java.io.ByteArrayOutputStream
 
 /** Para una foto que, si el teléfono cierra Pulga mientras se saca, no se puede guardar en otra parte. */
 const val SOLO_AQUI = ""
@@ -248,7 +247,8 @@ class MainActivity : Activity() {
     // Fotos
 
     private var alElegir: ((List<ByteArray>) -> Unit)? = null
-    private var maximo = 0
+    private var maximo = FotoHecho.LADO
+    private var marco = Marco.LIBRE
     private var cuantas = 1
     /** De qué es la foto que se está sacando. Nulo si es del paseo en curso. */
     private var deHecho: String? = null
@@ -258,12 +258,15 @@ class MainActivity : Activity() {
         estado.putString("hecho", deHecho)
     }
 
+    /** Las trae de la [camara] o de la galería y las hace encuadrar. */
     fun pedirFotos(
-        camara: Boolean, maximo: Int, cuantas: Int = 1, hecho: String? = null, listo: (List<ByteArray>) -> Unit,
+        camara: Boolean, maximo: Int, cuantas: Int = 1, hecho: String? = null, marco: Marco = Marco.LIBRE,
+        listo: (List<ByteArray>) -> Unit,
     ) {
         alElegir = listo
         deHecho = hecho
         this.maximo = maximo
+        this.marco = marco
         this.cuantas = cuantas
         val i = if (camara) {
             FotoTemporal.archivo(this).delete()
@@ -286,7 +289,6 @@ class MainActivity : Activity() {
         // La cámara ocupa mucha memoria y el teléfono puede haber cerrado Pulga mientras tanto: la
         // foto de algo ya marcado o de un paseo en curso igual se guarda.
         if (alElegir == null && codigo == CAMARA) {
-            maximo = FotoHecho.LADO
             val hecho = pulga.hogar?.get(deHecho)?.let(::Hecho)
             if (hecho != null) alElegir = { pulga.agregarFotos(it, hecho) }
             else if (deHecho == null && pulga.paseo != null) alElegir = { pulga.agregarFotos(it) }
@@ -300,49 +302,43 @@ class MainActivity : Activity() {
             datos?.clipData != null -> datos.clipData!!.run { (0 until itemCount).map { getItemAt(it).uri } }
             else -> listOfNotNull(datos?.data)
         }.take(cuantas)
-        val tope = maximo
-        telefono.pedir({ uris.mapNotNull { runCatching { achicar(it, tope) }.getOrNull() } }) { jpgs, _ ->
+        val (tope, forma) = maximo to marco
+        telefono.pedir({ uris.mapNotNull { runCatching { abrirFoto(it) }.getOrNull() } }) { fotos, _ ->
             FotoTemporal.archivo(this).delete()
-            if (!jpgs.isNullOrEmpty()) listo(jpgs)
-            if ((jpgs?.size ?: 0) < uris.size) avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
+            if (isDestroyed) return@pedir
+            if (!fotos.isNullOrEmpty()) encuadrar(this, fotos, forma, tope, codigo == CAMARA, listo)
+            if ((fotos?.size ?: 0) < uris.size) avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
         }
     }
 
-    /**
-     * Se achican porque las fotos se sincronizan completas. Al dibujarlas de nuevo pierden lo que trae
-     * el original, como el lugar donde se sacaron.
-     */
-    private fun achicar(uri: Uri, maximo: Int): ByteArray {
-        val b = if (Build.VERSION.SDK_INT >= 28) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
-                val escala = minOf(1f, maximo.toFloat() / maxOf(info.size.width, info.size.height))
+    /** Derecha y no más grande de lo que hace falta para encuadrarla. */
+    private fun abrirFoto(uri: Uri): Bitmap {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
+                val escala = minOf(1f, LADO_DE_TRABAJO.toFloat() / maxOf(info.size.width, info.size.height))
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 d.setTargetSize(
                     maxOf(1, (info.size.width * escala).toInt()), maxOf(1, (info.size.height * escala).toInt()))
             }
-        } else {
-            val medida = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, medida) }
-            val mayor = maxOf(medida.outWidth, medida.outHeight)
-            val o = BitmapFactory.Options().apply { inSampleSize = maxOf(1, mayor / maximo) }
-            val b = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, o) }!!
-            val giro = contentResolver.openInputStream(uri)!!.use {
-                when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
-                    3 -> 180f
-                    6 -> 90f
-                    8 -> 270f
-                    else -> 0f
-                }
-            }
-            val escala = minOf(1f, maximo.toFloat() / maxOf(b.width, b.height))
-            Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply {
-                postScale(escala, escala)
-                postRotate(giro)
-            }, true)
         }
-        val salida = ByteArrayOutputStream()
-        b.compress(Bitmap.CompressFormat.JPEG, 72, salida)
-        return salida.toByteArray()
+        val medida = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, medida) }
+        val mayor = maxOf(medida.outWidth, medida.outHeight)
+        val o = BitmapFactory.Options().apply { inSampleSize = maxOf(1, mayor / LADO_DE_TRABAJO) }
+        val b = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, o) }!!
+        val giro = contentResolver.openInputStream(uri)!!.use {
+            when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                3 -> 180f
+                6 -> 90f
+                8 -> 270f
+                else -> 0f
+            }
+        }
+        val escala = minOf(1f, LADO_DE_TRABAJO.toFloat() / maxOf(b.width, b.height))
+        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply {
+            postScale(escala, escala)
+            postRotate(giro)
+        }, true)
     }
 
     private companion object {

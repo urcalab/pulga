@@ -1,19 +1,29 @@
-import PhotosUI
 import SwiftUI
 
 /// Se achican porque las fotos se sincronizan completas. Al dibujarlas de nuevo pierden
 /// lo que trae el original, como el lugar donde se sacaron.
 func achicar(_ imagen: UIImage, maximo: CGFloat) -> Data {
+  redibujar(imagen, maximo: maximo).jpegData(compressionQuality: 0.72) ?? Data()
+}
+
+func redibujar(_ imagen: UIImage, maximo: CGFloat) -> UIImage {
   let escala = min(1, maximo / max(imagen.size.width, imagen.size.height))
-  let tamano = CGSize(width: imagen.size.width * escala, height: imagen.size.height * escala)
+  let caja = CGRect(
+    x: 0, y: 0, width: (imagen.size.width * escala).rounded(), height: (imagen.size.height * escala).rounded())
   let formato = UIGraphicsImageRendererFormat()
   formato.scale = 1
-  return UIGraphicsImageRenderer(size: tamano, format: formato)
-    .jpegData(withCompressionQuality: 0.72) { _ in imagen.draw(in: CGRect(origin: .zero, size: tamano)) }
+  formato.opaque = true
+  formato.preferredRange = .standard
+  return UIGraphicsImageRenderer(size: caja.size, format: formato).image { c in
+    // Una con transparencia no queda con el fondo negro.
+    UIColor.white.setFill()
+    c.fill(caja)
+    imagen.draw(in: caja)
+  }
 }
 
 func imagen(_ base64: String?) -> UIImage? {
-  base64.flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init(data:))
+  base64.flatMap { Data(base64Encoded: $0) }.flatMap { abrirEncuadrada($0) }
 }
 
 /// Las que se repiten en la lista: la de la mascota y las de las personas.
@@ -33,50 +43,31 @@ func imagen(_ base64: String?) -> UIImage? {
 /// Botón que ofrece sacar una foto o elegirla de la galería.
 struct PedirFotos<Etiqueta: View>: View {
   let maximo: CGFloat
+  var marco = Marco.libre
   /// Cuántas se pueden elegir de una vez.
   var cuantas = 1
+  /// La que ya está puesta, si hay.
+  var actual: (() -> Data?)?
   var quitar: (() -> Void)?
   let alElegir: ([Data]) -> Void
   @ViewBuilder let etiqueta: Etiqueta
 
   @State private var preguntando = false
-  @State private var camara = false
-  @State private var galeria = false
-  @State private var elegidas: [PhotosPickerItem] = []
-  @State private var fallo = false
+  @State private var origen: Origen?
 
   var body: some View {
     Button { preguntando = true } label: { etiqueta }
       .confirmationDialog("Foto", isPresented: $preguntando) {
+        if actual != nil { Button("Encuadrar") { origen = .guardada } }
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-          Button("Sacar foto") { camara = true }
+          Button("Sacar foto") { origen = .camara }
         }
-        Button("Elegir de la galería") { galeria = true }
+        Button("Elegir de la galería") { origen = .galeria }
         if let quitar { Button("Quitar foto", role: .destructive, action: quitar) }
       }
-      .photosPicker(
-        isPresented: $galeria, selection: $elegidas, maxSelectionCount: cuantas, matching: .images)
-      .fullScreenCover(isPresented: $camara) {
-        Camara { alElegir([achicar($0, maximo: maximo)]) }.ignoresSafeArea()
-      }
-      .onChange(of: elegidas) { _, items in
-        guard !items.isEmpty else { return }
-        elegidas = []
-        Task {
-          var listas: [Data] = []
-          for item in items {
-            if let datos = try? await item.loadTransferable(type: Data.self),
-              let foto = UIImage(data: datos)
-            {
-              listas.append(achicar(foto, maximo: maximo))
-            }
-          }
-          if !listas.isEmpty { alElegir(listas) }
-          fallo = listas.count < items.count
-        }
-      }
-      .alert("No se pudo abrir la foto", isPresented: $fallo) {} message: {
-        Text("Prueba con otra o sácala de nuevo.")
+      .fullScreenCover(item: $origen) {
+        TraerFotos(
+          origen: $0, maximo: maximo, marco: marco, cuantas: cuantas, guardada: actual ?? { nil }, alElegir: alElegir)
       }
   }
 }
@@ -84,42 +75,15 @@ struct PedirFotos<Etiqueta: View>: View {
 /// Una sola foto, guardada dentro del registro.
 struct ElegirFoto<Etiqueta: View>: View {
   let maximo: CGFloat
+  var marco = Marco.libre
   @Binding var jpg: String?
   @ViewBuilder let etiqueta: Etiqueta
 
   var body: some View {
     PedirFotos(
-      maximo: maximo, quitar: jpg == nil ? nil : { jpg = nil },
+      maximo: maximo, marco: marco, actual: jpg == nil ? nil : { jpg.flatMap { Data(base64Encoded: $0) } },
+      quitar: jpg == nil ? nil : { jpg = nil },
       alElegir: { jpg = $0.first?.base64EncodedString() }) { etiqueta }
-  }
-}
-
-struct Camara: UIViewControllerRepresentable {
-  let alSacar: (UIImage) -> Void
-  @Environment(\.dismiss) private var cerrar
-
-  func makeCoordinator() -> Coordinador { Coordinador(self) }
-
-  func makeUIViewController(context: Context) -> UIImagePickerController {
-    let c = UIImagePickerController()
-    c.sourceType = .camera
-    c.delegate = context.coordinator
-    return c
-  }
-  func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
-
-  final class Coordinador: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    let camara: Camara
-    init(_ camara: Camara) { self.camara = camara }
-
-    func imagePickerController(
-      _ picker: UIImagePickerController,
-      didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-    ) {
-      if let foto = info[.originalImage] as? UIImage { camara.alSacar(foto) }
-      camara.cerrar()
-    }
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { camara.cerrar() }
   }
 }
 
@@ -138,6 +102,8 @@ struct FotoDeHecho: View {
   @Environment(Pulga.self) private var pulga
   @Environment(\.displayScale) private var densidad
   @State private var foto: UIImage?
+  /// Con qué encuadre quedó `foto`.
+  @State private var puesta: NSString?
   @State private var buscando = true
 
   /// Para que al volver a pasar por la lista no parpadeen.
@@ -146,15 +112,18 @@ struct FotoDeHecho: View {
     c.totalCostLimit = 80_000_000
     return c
   }()
-  private var clave: NSString { "\(id) \(lado ?? 0)" as NSString }
+  private var recorte: Recorte? { pulga.hogar?[id].map(FotoHecho.init(r:))?.recorte }
+  private var clave: NSString { "\(id) \(lado ?? 0) \(recorte?.texto ?? "")" as NSString }
 
   var body: some View {
     contenido
       // También cuando vuelve la señal o el otro teléfono termina de subirla.
-      .task(id: "\(id) \(pulga.vuelta)") {
-        guard foto == nil else { return }
+      .task(id: "\(clave) \(pulga.vuelta)") {
+        let (clave, recorte) = (clave, recorte)
+        guard foto == nil || puesta != clave else { return }
+        defer { puesta = clave }
         if let ya = Self.vistas.object(forKey: clave) { return foto = ya }
-        let completa = await pulga.foto(id).flatMap(UIImage.init(data:))
+        let completa = await pulga.foto(id).flatMap { abrirEncuadrada($0, recorte) }
         if let completa, let lado {
           let medida = lado * densidad * completa.size.width / min(completa.size.width, completa.size.height)
           let alto = medida * completa.size.height / completa.size.width
@@ -181,7 +150,7 @@ struct FotoDeHecho: View {
         .clipShape(.rect(cornerRadius: 14))
         .contentShape(.rect)
     } else if let foto {
-      Ampliable(foto: foto, nombre: nombre, alAgrandar: alAgrandar)
+      Ampliable(foto: foto, nombre: nombre, alAgrandar: alAgrandar).id(ObjectIdentifier(foto))
     } else {
       VStack(spacing: 12) {
         espera
@@ -315,6 +284,8 @@ private struct MasFotos: View {
           Text(hay == 0 ? "Agregar fotos" : "Agregar").font(.subheadline.weight(.semibold))
             .multilineTextAlignment(.center)
         }
+        // El cuadro mide siempre lo mismo.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .foregroundStyle(Color.acento)
         .frame(width: lado, height: lado)
         .background(Color.suave, in: .rect(cornerRadius: 14))
@@ -333,7 +304,7 @@ struct FotosNuevas: View {
       HStack(spacing: 10) {
         ForEach(Array(jpgs.enumerated()), id: \.element) { i, jpg in
           Button { jpgs.remove(at: i) } label: {
-            Image(uiImage: UIImage(data: jpg) ?? UIImage()).resizable().scaledToFill()
+            Image(uiImage: abrirEncuadrada(jpg) ?? UIImage()).resizable().scaledToFill()
               .frame(width: lado, height: lado)
               .clipShape(.rect(cornerRadius: 14))
               .overlay(alignment: .topTrailing) {
@@ -355,11 +326,18 @@ struct FotosNuevas: View {
   }
 }
 
-/// Las primeras fotos, a todo el ancho de la lista: una sola, dos lado a lado, o una y dos más
-/// al costado. No se desplaza: ahí el gesto es de la fila.
+/// Las primeras fotos, a todo el ancho de la lista: una sola con su forma, dos lado a lado, o una y
+/// dos más al costado. No se desplaza: ahí el gesto es de la fila.
 struct MuestraFotos: View {
   let ids: [String]
+  @Environment(Pulga.self) private var pulga
   @State private var abierta: Abierta?
+
+  /// Una muy larga ocuparía toda la pantalla, o casi nada.
+  private var suya: CGFloat {
+    let p = pulga.hogar?[ids[0]].map(FotoHecho.init(r:))?.proporcion ?? 1.25
+    return min(max(p, 0.75), 1.9)
+  }
 
   var body: some View {
     HStack(spacing: 6) {
@@ -372,7 +350,7 @@ struct MuestraFotos: View {
         }
       }
     }
-    .aspectRatio(ids.count == 1 ? 1.25 : 1.5, contentMode: .fit)
+    .aspectRatio(ids.count == 1 ? suya : 1.5, contentMode: .fit)
     .buttonStyle(.borderless)
     .sheet(item: $abierta) { VerFotos(ids: ids, actual: $0.id) }
   }
@@ -399,7 +377,20 @@ private struct VerFotos: View {
   var sePuedeQuitar: (String) -> Bool = { _ in false }
   var quitar: (String) -> Void = { _ in }
   @Environment(\.dismiss) private var cerrar
+  @Environment(Pulga.self) private var pulga
   @State private var confirmando = false
+  /// La que se está encuadrando, con el encuadre que tiene ahora.
+  @State private var porEncuadrar: Data?
+
+  private var puedeEncuadrar: Bool {
+    pulga.hogar?[actual].map { pulga.puedeBorrar(FotoHecho(r: $0)) } ?? false
+  }
+
+  private func encuadrar() async {
+    guard let jpg = await pulga.foto(actual) else { return }
+    let r = pulga.hogar?[actual].map(FotoHecho.init(r:))?.recorte
+    porEncuadrar = r.map { conRecorte(jpg, $0) } ?? jpg
+  }
 
   private var numero: Int? { ids.firstIndex(of: actual) }
 
@@ -428,10 +419,20 @@ private struct VerFotos: View {
                 }
             }
           }
+          if puedeEncuadrar {
+            ToolbarItem(placement: .topBarLeading) {
+              Button("Encuadrar", systemImage: "crop") { Task { await encuadrar() } }
+            }
+          }
           ToolbarItem(placement: .confirmationAction) { Button("Listo") { cerrar() } }
         }
     }
     .presentationBackground(.white)
+    .fullScreenCover(isPresented: Binding { porEncuadrar != nil } set: { if !$0 { porEncuadrar = nil } }) {
+      TraerFotos(origen: .guardada, maximo: FotoHecho.lado, guardada: { porEncuadrar }) {
+        pulga.encuadrar(actual, $0[0])
+      }
+    }
   }
 }
 

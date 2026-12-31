@@ -80,7 +80,7 @@ class Persona(r: Registro) : Vista(r) {
     val idCara get() = "cara-$id"
 
     companion object {
-        const val LADO_CARA = 384
+        const val LADO_CARA = 1024
     }
 }
 
@@ -170,6 +170,12 @@ class Quitada(r: Registro) : Vista(r) {
 class FotoHecho(r: Registro) : Vista(r) {
     val hecho get() = r.texto("hecho")
     val persona get() = r.texto("persona")
+    /** Ancho dividido en alto, para dejarle su lugar antes de que llegue. */
+    val proporcion get() = r.numero("proporcion")
+    /** Si se volvió a encuadrar. Si no, vale el que trae la imagen. */
+    val recorte get() = Recorte.leer(r.texto("encuadre"))
+    /** Cuándo se sumó. Encuadrarla de nuevo no la cambia de lugar. */
+    val puesta get() = r.texto("puesta")?.let(Marca::leer) ?: r.marca
 
     companion object {
         const val MAXIMAS = 10

@@ -209,6 +209,31 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     return p.hogar!.hechos[0]
   }
 
+  func testEncuadrarUnaFotoLeLlegaALosDemasSinSubirlaDeNuevo() async throws {
+    let t = try await conManada()
+    let paseo = pasear(t.cami, fotos: [jpg, Data([9])])
+    await t.cami.sincronizar()
+    _ = salieron(t.leo)
+    let ids = t.cami.hogar!.fotos(de: paseo.id).map(\.id)
+    let subida = servidor.fotos[ids[0]]!.datos
+    ahora = ahora.minutos(5)
+    let r = Recorte(giro: 1, zona: CGRect(x: 0, y: 0.25, width: 1, height: 0.5))
+    t.cami.encuadrar(ids[0], conRecorte(jpg, r))
+    await t.cami.sincronizar()
+    await t.leo.sincronizar()
+    let suyas = t.leo.hogar!.fotos(de: paseo.id)
+    // Sigue en el mismo lugar.
+    XCTAssertEqual(suyas.map(\.id), ids)
+    XCTAssertEqual(suyas.map(\.recorte), [r, nil])
+    XCTAssertEqual(suyas[0].persona, t.cami.yo?.id)
+    XCTAssertEqual(servidor.fotos[ids[0]]!.datos, subida)
+    XCTAssertEqual(salieron(t.leo), [])
+    // Si la borraron mientras la encuadraba, no vuelve.
+    t.leo.borrar(ids[1])
+    t.leo.encuadrar(ids[1], jpg)
+    XCTAssertEqual(t.leo.hogar!.fotos(de: paseo.id).map(\.id), [ids[0]])
+  }
+
   func testLasFotosDelPaseoLleganCifradasALosDemas() async throws {
     let t = try await conManada()
     _ = salieron(t.leo)

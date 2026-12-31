@@ -269,7 +269,23 @@ enum Conexion { case alDia, sinConexion, lleno }
   }
 
   private func anotarFoto(_ id: String, de hecho: String) {
-    guardar(Tipo.fotoHecho, ["hecho": .texto(hecho), "persona": Valor(yo?.id)], id: id)
+    let forma = hogar.flatMap { almacen.foto(id, de: $0.id) }.flatMap { proporcionDe($0) }
+    guardar(
+      Tipo.fotoHecho,
+      ["hecho": .texto(hecho), "persona": Valor(yo?.id), "proporcion": forma.map(Valor.decimal) ?? .nulo], id: id)
+  }
+
+  /// Cambia qué parte se ve. La imagen no se toca ni se vuelve a subir.
+  func encuadrar(_ id: String, _ jpg: Data) {
+    // La pueden haber borrado mientras se encuadraba.
+    guard let f = hogar?[id].map(FotoHecho.init(r:)) else { return }
+    let r = recorteDe(jpg) ?? Recorte()
+    guardar(
+      Tipo.fotoHecho,
+      [
+        "encuadre": .texto(r.texto), "proporcion": proporcionDe(jpg, r).map(Valor.decimal) ?? .nulo,
+        "puesta": .texto("\(f.puesta)"),
+      ], id: id)
   }
 
   private func quitar(_ f: FotoHecho, de h: inout Hogar) {

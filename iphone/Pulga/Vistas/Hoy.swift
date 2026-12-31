@@ -33,7 +33,7 @@ struct PantallaHoy: View {
     .sensoryFeedback(.success, trigger: marcadas)
     .sensoryFeedback(.start, trigger: pulga.ajustes.paseo?.inicio) { $1 != nil }
     .fullScreenCover(isPresented: $camara) {
-      Camara { pulga.agregarFotos([achicar($0, maximo: FotoHecho.lado)]) }.ignoresSafeArea()
+      TraerFotos(origen: .camara, maximo: FotoHecho.lado) { pulga.agregarFotos($0) }
     }
     .alert(
       "¿\(porBorrar?.verbo ?? "Borrar") «\(porBorrar?.hecho.titulo ?? "")»?",
@@ -140,12 +140,12 @@ struct PantallaHoy: View {
           hoja = .tarea(t)
         }
       } label: {
-        Circle().strokeBorder(sale ? Color.acento : .gris, lineWidth: 2)
+        Circle().strokeBorder(sale ? Color.naranjo : .gris, lineWidth: 2)
           .overlay {
             // El círculo no crece con la letra, así que lo de adentro tampoco.
             if sale {
               Image(systemName: "play.fill").font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.acento).offset(x: 1)
+                .foregroundStyle(Color.naranjo).offset(x: 1)
             }
           }
           .frame(width: 34, height: 34)
@@ -243,7 +243,7 @@ struct PantallaHoy: View {
   }
 
   private func insignia(_ c: Clase) -> some View {
-    Image(systemName: c.icono).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.tinta)
+    Image(systemName: c.icono).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
       .frame(width: 22, height: 22).background(Color.naranjo, in: .circle)
       .overlay { Circle().stroke(.white, lineWidth: 2) }
       .offset(x: 5, y: 3)
@@ -339,7 +339,7 @@ private struct Cabecera: View {
     let cara = FotoMascota(jpg: m?.foto, lado: 52)
     if let m, pulga.puedo(Tipo.mascota) {
       ElegirFoto(
-        maximo: 512,
+        maximo: Persona.ladoCara, marco: .redondo,
         jpg: Binding { m.foto } set: { pulga.guardar(Tipo.mascota, ["foto": Valor($0)], id: m.id) }
       ) { cara.conCamara(m.foto == nil) }
       .buttonStyle(.borderless)

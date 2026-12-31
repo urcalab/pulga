@@ -17,7 +17,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
@@ -95,23 +94,33 @@ class Telefono(private val app: App) : Servicios {
         principal.post { listo(r, problema) }
     }
 
-    private fun leer(id: String): Bitmap? =
-        runCatching { app.pulga.foto(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
+    private fun leer(id: String, r: Recorte?): Bitmap? =
+        runCatching { app.pulga.foto(id)?.let { abrirEncuadrada(it, r) } }.getOrNull()
 
-    /** Completa. */
-    fun foto(id: String, listo: (Bitmap?) -> Unit) = fotos.execute {
-        val b = leer(id)
-        principal.post { listo(b) }
+    private fun recorte(id: String) = app.pulga.hogar?.get(id)?.let(::FotoHecho)?.recorte
+
+    /** Sin achicar. */
+    fun foto(id: String, listo: (Bitmap?) -> Unit) {
+        val r = recorte(id)
+        fotos.execute {
+            val b = leer(id, r)
+            principal.post { listo(b) }
+        }
     }
 
-    /** Una miniatura ya vista sale de inmediato, para que no parpadee al redibujar la pantalla. */
-    fun miniatura(id: String, ancho: Int, alto: Int): Bitmap? = miniaturas["$id $ancho $alto"]
+    private fun clave(id: String, ancho: Int, alto: Int) = "$id $ancho $alto ${recorte(id)?.texto}"
 
-    fun miniatura(id: String, ancho: Int, alto: Int, listo: (Bitmap?) -> Unit) = fotos.execute {
-        val b = leer(id)?.let { ThumbnailUtils.extractThumbnail(it, ancho, alto) }
-        principal.post {
-            if (b != null) miniaturas.put("$id $ancho $alto", b)
-            listo(b)
+    /** Una miniatura ya vista sale de inmediato, para que no parpadee al redibujar la pantalla. */
+    fun miniatura(id: String, ancho: Int, alto: Int): Bitmap? = miniaturas[clave(id, ancho, alto)]
+
+    fun miniatura(id: String, ancho: Int, alto: Int, listo: (Bitmap?) -> Unit) {
+        val (r, clave) = recorte(id) to clave(id, ancho, alto)
+        fotos.execute {
+            val b = leer(id, r)?.let { ThumbnailUtils.extractThumbnail(it, ancho, alto) }
+            principal.post {
+                if (b != null) miniaturas.put(clave, b)
+                listo(b)
+            }
         }
     }
 

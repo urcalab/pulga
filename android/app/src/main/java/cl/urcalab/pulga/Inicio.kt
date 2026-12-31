@@ -123,11 +123,11 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
     val edita = p.soyDueno
     poner(act.titulo("Manada", 32f))
     val portada = retrato(h.fotoManada)
-    val cambiar = { act.elegirFoto(1024, portada != null) { p.ponerFotoManada(it) } }
+    val cambiar = { act.elegirFoto(1280, Marco.MANADA, h.fotoManada) { p.ponerFotoManada(it) } }
     if (portada != null) poner(act.fotoAncha(portada).apply {
         contentDescription = if (edita) "Cambiar la foto de la manada" else "Foto de la manada"
         if (edita) setOnClickListener { cambiar() }
-    }, alto = act.anchoUtil * 5 / 8, arriba = 12)
+    }, alto = (act.anchoUtil / PROPORCION_MANADA).toInt(), arriba = 12)
     else if (edita) poner(
         act.secundario(act.conIcono(Icono.CAMARA, "Agregar una foto de la manada"), cambiar), arriba = 12)
     seccion("Quiénes cuidan a ${h.mascota?.nombre}", "Agregar".takeIf { edita }) { editarPersona(act, null) }
@@ -146,7 +146,7 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
             // Los dueños también la cambian al editar a la persona; los demás, solo aquí.
             val falta = h.cara(persona) == null
             if (soyYo && (falta || !edita)) poner(act.enlace(if (falta) "Poner foto" else "Cambiar foto") {
-                act.elegirFoto(Persona.LADO_CARA, !falta) { p.ponerFoto(it, persona) }
+                act.elegirFoto(Persona.LADO_CARA, Marco.REDONDO, h.cara(persona)) { p.ponerFoto(it, persona) }
             })
             if (edita && !soyYo && !h.estaDentro(persona)) poner(act.enlace("Invitar") { invitar(act, persona) })
         }

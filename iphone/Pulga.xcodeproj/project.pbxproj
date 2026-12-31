@@ -19,6 +19,7 @@
 		305390E9E32630A8FC4EC771 /* Manada.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBB04469684DFFF2465E369A /* Manada.swift */; };
 		3252CC6EF1B5E20C38A39EB0 /* Comun.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */; };
 		342F1431C27C63F5322CC4FA /* Textos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1363C25F14D5AD08DEFEE485 /* Textos.swift */; };
+		3D75638348716F12F47D9420 /* Encuadre.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90E625551FEF8DFE4AEDFF2A /* Encuadre.swift */; };
 		3DA9907A750E94E8E06A9F99 /* Comunes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7BB223A447CC126CA60D367 /* Comunes.swift */; };
 		4CB03347AA559528661D6809 /* EscanearInvitacion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0F6D2F52E13AF06992E6838 /* EscanearInvitacion.swift */; };
 		52C01330A12B13154EABBA77 /* TelefonosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF081F580DD4CAC6FF7CD645 /* TelefonosTests.swift */; };
@@ -29,6 +30,7 @@
 		6675D9528311352CD20F5A84 /* Fotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 967F8B4049A082EBBCF22D0F /* Fotos.swift */; };
 		6769BDF1CF60170403BF07A7 /* Peso.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC26669E6956743E779199A5 /* Peso.swift */; };
 		6E3ECB2CCC6B8D8D30B72982 /* Hogar.swift in Sources */ = {isa = PBXBuildFile; fileRef = F343CA973D66023A167AFA44 /* Hogar.swift */; };
+		6F669245874A5F48EEF43126 /* Recorte.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD672E90261EB2D9B4DDC375 /* Recorte.swift */; };
 		72006A3C94B207D27D557275 /* PulgaAvisos.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7B32364B26FB436D5CA54BB8 /* PulgaAvisos.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		77F511BD65FFA9426365421C /* PaseoAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454EAEB613EC39CBB5C04942 /* PaseoAttributes.swift */; };
 		7C44649B8BBA40082B52C3FF /* Comun.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */; };
@@ -128,10 +130,12 @@
 		7BAF73ED981AB3F02002D705 /* fusion.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = fusion.json; sourceTree = "<group>"; };
 		8B2E4AEFB7F702C51F897FDF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8F904C5E7A21839B86187287 /* Claves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Claves.swift; sourceTree = "<group>"; };
+		90E625551FEF8DFE4AEDFF2A /* Encuadre.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encuadre.swift; sourceTree = "<group>"; };
 		93E8076D25EFEF0B6B531C24 /* Agenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Agenda.swift; sourceTree = "<group>"; };
 		967F8B4049A082EBBCF22D0F /* Fotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fotos.swift; sourceTree = "<group>"; };
 		A7BB223A447CC126CA60D367 /* Comunes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Comunes.swift; sourceTree = "<group>"; };
 		AC5236C2B2FE813E6F2FF123 /* Modelos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modelos.swift; sourceTree = "<group>"; };
+		AD672E90261EB2D9B4DDC375 /* Recorte.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recorte.swift; sourceTree = "<group>"; };
 		B6FD18DEADEAB3F4B7521186 /* Novedades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Novedades.swift; sourceTree = "<group>"; };
 		BC26669E6956743E779199A5 /* Peso.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Peso.swift; sourceTree = "<group>"; };
 		BD7079C9E36A86230152D6B1 /* PulgaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulgaApp.swift; sourceTree = "<group>"; };
@@ -185,6 +189,7 @@
 		4CEFF4F4798890A24E3DF352 /* Servicios */ = {
 			isa = PBXGroup;
 			children = (
+				90E625551FEF8DFE4AEDFF2A /* Encuadre.swift */,
 				F0F6D2F52E13AF06992E6838 /* EscanearInvitacion.swift */,
 				967F8B4049A082EBBCF22D0F /* Fotos.swift */,
 				544F182E1DDA2FF93F06FDCE /* Red.swift */,
@@ -224,6 +229,7 @@
 				074855A0050C9F2FF447178D /* Ficha.swift */,
 				F343CA973D66023A167AFA44 /* Hogar.swift */,
 				AC5236C2B2FE813E6F2FF123 /* Modelos.swift */,
+				AD672E90261EB2D9B4DDC375 /* Recorte.swift */,
 				5027A7A6BF1CFCBFF7A18419 /* Registro.swift */,
 			);
 			path = Datos;
@@ -497,6 +503,7 @@
 				FD8262244C7D5C160E803D11 /* Claves.swift in Sources */,
 				3DA9907A750E94E8E06A9F99 /* Comunes.swift in Sources */,
 				D8FB06024721B823957C1BE7 /* Emergencia.swift in Sources */,
+				3D75638348716F12F47D9420 /* Encuadre.swift in Sources */,
 				639F33FB2D34AD632D823FE7 /* Enlace.swift in Sources */,
 				4CB03347AA559528661D6809 /* EscanearInvitacion.swift in Sources */,
 				AE7CE0A6D1D6EB67773BAA38 /* Estado.swift in Sources */,
@@ -511,6 +518,7 @@
 				77F511BD65FFA9426365421C /* PaseoAttributes.swift in Sources */,
 				6769BDF1CF60170403BF07A7 /* Peso.swift in Sources */,
 				8C71F8B5BD49ABCF700C8CDC /* PulgaApp.swift in Sources */,
+				6F669245874A5F48EEF43126 /* Recorte.swift in Sources */,
 				BF094373DDC56F3DD836A220 /* Red.swift in Sources */,
 				DBE535A82C1F817F6CC47A59 /* Registro.swift in Sources */,
 				173AFE8DEFACCC0B20288A7E /* Rutina.swift in Sources */,
@@ -620,7 +628,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 37AKWW8NZ2;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -640,7 +648,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -734,7 +742,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 9;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 37AKWW8NZ2;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -748,7 +756,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

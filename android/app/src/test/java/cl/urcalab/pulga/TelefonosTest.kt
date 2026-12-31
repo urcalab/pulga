@@ -57,6 +57,31 @@ class TelefonosTest {
     }
     private fun Pulga.ids(h: Hecho) = hogar!!.fotosDe(h.id).map { it.id }
 
+    @Test fun encuadrarUnaFotoLeLlegaALosDemasSinSubirlaDeNuevo() {
+        manada()
+        val paseo = pasear(cami, jpg, otra)
+        cami.sincronizar()
+        salieron()
+        val ids = cami.ids(paseo)
+        val subida = servidor.fotos[ids[0]]!!.second
+        ahora += 5 * MINUTO
+        val r = Recorte(1, Zona(0f, 0.25f, 1f, 0.5f))
+        cami.encuadrar(ids[0], conRecorte(jpg, r))
+        cami.sincronizar()
+        leo.sincronizar()
+        val suyas = leo.hogar!!.fotosDe(paseo.id)
+        // Sigue en el mismo lugar.
+        assertEquals(ids, suyas.map { it.id })
+        assertEquals(listOf(r, null), suyas.map { it.recorte })
+        assertEquals(cami.yo?.id, suyas[0].persona)
+        assertArrayEquals(subida, servidor.fotos[ids[0]]!!.second)
+        assertEquals(emptyList<String>(), salieron())
+        // Si la borraron mientras la encuadraba, no vuelve.
+        leo.borrar(ids[1])
+        leo.encuadrar(ids[1], jpg)
+        assertEquals(listOf(ids[0]), leo.ids(paseo))
+    }
+
     @Test fun lasFotosDelPaseoLleganCifradasALosDemas() {
         manada()
         salieron()

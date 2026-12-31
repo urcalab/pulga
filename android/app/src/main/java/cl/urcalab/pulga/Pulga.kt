@@ -246,8 +246,19 @@ class Pulga(
         nuevoId().takeIf { id -> intentar { almacen.guardarFoto(jpg, id, hogar) } }
     }
 
-    private fun anotarFoto(id: String, hecho: String) =
-        guardar(Tipo.FOTO_HECHO, datos("hecho" to hecho, "persona" to yo?.id), id)
+    private fun anotarFoto(id: String, hecho: String) {
+        val forma = hogar?.let { almacen.foto(id, it.id) }?.let { proporcionDe(it) }
+        guardar(Tipo.FOTO_HECHO, datos("hecho" to hecho, "persona" to yo?.id, "proporcion" to forma), id)
+    }
+
+    /** Cambia qué parte se ve. La imagen no se toca ni se vuelve a subir. */
+    fun encuadrar(id: String, jpg: ByteArray) {
+        // La pueden haber borrado mientras se encuadraba.
+        val f = FotoHecho(hogar?.get(id) ?: return)
+        val r = recorteDe(jpg) ?: Recorte.ENTERA
+        guardar(Tipo.FOTO_HECHO, datos(
+            "encuadre" to r.texto, "proporcion" to proporcionDe(jpg, r), "puesta" to f.puesta.toString()), id)
+    }
 
     private fun quitar(f: FotoHecho, h: Hogar) {
         h.borrar(f.id, ajustes.equipo, ahora())

@@ -1,5 +1,6 @@
 package cl.urcalab.pulga
 
+import android.graphics.Color
 import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
@@ -71,12 +72,12 @@ private fun LinearLayout.cabecera(act: MainActivity, h: Hogar, pendientes: List<
     val faltan = pendientes.count { it.falta }
     val quien = act.fila {
         val edita = act.pulga.puedo(Tipo.MASCOTA)
-        poner(act.conInsignia(act.foto(m.foto, 52), 52, Icono.CAMARA.takeIf { edita && m.foto == null }, ACENTO).apply {
+        poner(act.conInsignia(act.foto(m.foto, 52), 52, Icono.CAMARA.takeIf { edita && m.foto == null }).apply {
             if (!edita) return@apply
             contentDescription = if (m.foto == null) "Poner foto de ${m.nombre}" else "Cambiar foto de ${m.nombre}"
             comoBoton(null)
             setOnClickListener {
-                act.elegirFoto(512, m.foto != null) { act.pulga.guardar(Tipo.MASCOTA, datos("foto" to it), m.id) }
+                act.elegirFoto(Persona.LADO_CARA, Marco.REDONDO, m.foto) { act.pulga.guardar(Tipo.MASCOTA, datos("foto" to it), m.id) }
             }
         }, 57, 55)
         poner(act.columna {
@@ -195,8 +196,8 @@ private fun LinearLayout.pendiente(act: MainActivity, t: Tarea) {
                 gravity = Gravity.CENTER
                 contentDescription = if (sale) "Empezar $titulo" else "Marcar $titulo"
                 comoBoton(null)
-                poner((if (sale) act.icono(Icono.EMPEZAR, 22f, ACENTO) else View(act)).apply {
-                    background = act.forma(0xFFFFFFFF.toInt(), 17, if (sale) ACENTO else GRIS)
+                poner((if (sale) act.icono(Icono.EMPEZAR, 22f, NARANJO) else View(act)).apply {
+                    background = act.forma(0xFFFFFFFF.toInt(), 17, if (sale) NARANJO else GRIS)
                 }, 34, 34)
                 setOnClickListener {
                     if (sale && p.ajustes.paseo != null) return@setOnClickListener editarHecho(act, null, t)
@@ -224,7 +225,7 @@ private fun LinearLayout.publicacion(act: MainActivity, h: Hogar, x: Publicacion
     deslizable(act, otra, vuelve = true) {
         renglon(
             e.titulo, h.detalle(e, conNota = false),
-            act.conInsignia(act.avatar(h.persona(e.persona), 44), 44, e.clase.icono, NARANJO),
+            act.conInsignia(act.avatar(h.persona(e.persona), 44), 44, e.clase.icono),
             tocar = { abrirHecho(act, e) }
         ).getChildAt(0).comoBoton(otra)
         e.nota?.let { n ->
@@ -447,7 +448,7 @@ fun editarRutina(act: MainActivity, r: Rutina?) {
             caja.poner(act.fila {
                 for (d in 1..7) poner(act.fila {
                     gravity = Gravity.CENTER
-                    poner(act.texto(LETRAS[d - 1].toString(), 16f, letra = NEGRITA).apply {
+                    poner(act.texto(LETRAS[d - 1].toString(), 16f, if (d in dias) Color.WHITE else TINTA, NEGRITA).apply {
                         gravity = Gravity.CENTER
                         background = act.forma(if (d in dias) NARANJO else SUAVE, 20)
                     }, 40, 40)

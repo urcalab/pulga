@@ -47,7 +47,7 @@ struct PantallaManada: View {
     let foto = retrato(hogar.fotoManada)
     if pulga.puedo(Tipo.manada) {
       ElegirFoto(
-        maximo: 1024, jpg: Binding { hogar.fotoManada } set: { pulga.ponerFotoManada($0) }
+        maximo: 1280, marco: .manada, jpg: Binding { hogar.fotoManada } set: { pulga.ponerFotoManada($0) }
       ) {
         if let foto {
           Portada(foto: foto).accessibilityLabel("Cambiar la foto de la manada")
@@ -120,7 +120,7 @@ struct PantallaManada: View {
     let falta = hogar.cara(p) == nil
     if falta || !edita {
       ElegirFoto(
-        maximo: Persona.ladoCara,
+        maximo: Persona.ladoCara, marco: .redondo,
         jpg: Binding { hogar.cara(p) } set: { pulga.ponerFoto($0, a: p) }
       ) { Text(falta ? "Poner foto" : "Cambiar foto") }
       .enLinea()
@@ -178,11 +178,12 @@ struct PantallaManada: View {
   }
 }
 
-private struct Portada: View {
+struct Portada: View {
   let foto: UIImage
+  static let proporcion: CGFloat = 1.6
 
   var body: some View {
-    Color.suave.aspectRatio(1.6, contentMode: .fit)
+    Color.suave.aspectRatio(Self.proporcion, contentMode: .fit)
       .overlay { Image(uiImage: foto).resizable().scaledToFill() }
       .clipShape(.rect(cornerRadius: 20)).contentShape(.rect)
       .accessibilityElement(children: .ignore).accessibilityAddTraits(.isImage)
@@ -286,7 +287,7 @@ private struct EditorPersona: View {
         }, guardar: guardar
     ) {
       Section {
-        ElegirFoto(maximo: Persona.ladoCara, jpg: $foto) {
+        ElegirFoto(maximo: Persona.ladoCara, marco: .redondo, jpg: $foto) {
           VStack {
             Cara(foto: foto, nombre: nombre, color: p?.color ?? pulga.hogar?.personas.count ?? 0, lado: 104)
             Text(foto == nil ? "Agregar foto" : "Cambiar foto")

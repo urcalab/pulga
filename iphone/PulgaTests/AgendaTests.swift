@@ -328,4 +328,100 @@ final class AgendaTests: XCTestCase {
     XCTAssertEqual(duracionTexto(34 * 60 + 5), "34 min")
     XCTAssertEqual(duracionTexto(65 * 60), "1 h 5 min")
   }
+
+  // MARK: Encuadrar fotos
+
+  /// La mitad de la izquierda roja y la otra azul.
+  private func foto(_ ancho: Int, _ alto: Int) -> UIImage {
+    let formato = UIGraphicsImageRendererFormat()
+    formato.scale = 1
+    return UIGraphicsImageRenderer(size: CGSize(width: ancho, height: alto), format: formato).image { c in
+      UIColor.red.setFill()
+      c.fill(CGRect(x: 0, y: 0, width: ancho / 2, height: alto))
+      UIColor.blue.setFill()
+      c.fill(CGRect(x: ancho / 2, y: 0, width: ancho - ancho / 2, height: alto))
+    }
+  }
+
+  func testElMarcoPartePorElMedioYLoMasGrandeQueCabe() {
+    XCTAssertEqual(zonaCentrada(foto: 2, marco: 1), CGRect(x: 0.25, y: 0, width: 0.5, height: 1))
+    XCTAssertEqual(zonaCentrada(foto: 0.5, marco: 1), CGRect(x: 0, y: 0.25, width: 1, height: 0.5))
+    XCTAssertEqual(zonaCentrada(foto: 1.5, marco: 1.5), CGRect(x: 0, y: 0, width: 1, height: 1))
+  }
+
+  func testSeVeSoloLoQueQuedoEnElMarcoYSeGuardaEntera() throws {
+    let f = PorEncuadrar(foto(800, 400), .redondo)
+    f.zona = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+    let jpg = f.jpg(maximo: 400)
+    XCTAssertEqual(recorteDe(jpg), Recorte(zona: f.zona))
+    XCTAssertEqual(proporcionDe(jpg), 1)
+    // Una versión que no conoce el encuadre la abre igual.
+    XCTAssertEqual(UIImage(data: jpg)?.size, CGSize(width: 400, height: 200))
+    let i = try XCTUnwrap(abrirEncuadrada(jpg)?.cgImage)
+    XCTAssertEqual(i.width, 200)
+    var punto = [UInt8](repeating: 0, count: 4)
+    CGContext(
+      data: &punto, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+      .draw(i, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    XCTAssertLessThan(punto[0], 30)
+    XCTAssertGreaterThan(punto[2], 200)
+  }
+
+  func testSePuedeVolverAEncuadrarSinPerderNada() throws {
+    let antes = achicar(foto(800, 400), maximo: 800)
+    XCTAssertNil(recorteDe(antes))
+    let r = Recorte(giro: 1, zona: CGRect(x: 0, y: 0.25, width: 1, height: 0.5))
+    let otra = conRecorte(antes, r)
+    XCTAssertEqual(recorteDe(otra), r)
+    XCTAssertEqual(proporcionDe(otra), 1)
+    XCTAssertEqual(abrirEncuadrada(otra)?.size, CGSize(width: 400, height: 400))
+    // Parte como quedó, y al dejarla entera vuelve a ser la misma.
+    let f = PorEncuadrar(try XCTUnwrap(abrirFoto(otra)), .libre, recorteDe(otra))
+    XCTAssertEqual(f.recorte, r)
+    XCTAssertEqual(f.forma, .cuadrada)
+    XCTAssertEqual(conRecorte(otra, Recorte()), antes)
+  }
+
+  func testUnaFotoMuyCargadaIgualCabeEnUnRegistro() throws {
+    let lado = 1280
+    var puntos = [UInt8](repeating: 255, count: lado * lado * 4)
+    for i in puntos.indices where i % 4 != 3 { puntos[i] = .random(in: 0...255) }
+    let ruido = try XCTUnwrap(
+      CGContext(
+        data: &puntos, width: lado, height: lado, bitsPerComponent: 8, bytesPerRow: lado * 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+      )?.makeImage())
+    let foto = UIImage(cgImage: ruido)
+    XCTAssertGreaterThan(achicar(foto, maximo: 1280).count, 800_000)
+    let f = PorEncuadrar(foto, .manada)
+    XCTAssertLessThan(f.jpg(maximo: 1280).count, 800_100)
+    // Las del día van aparte y no se achican más.
+    XCTAssertGreaterThan(f.jpg(maximo: FotoHecho.lado).count, 800_100)
+  }
+
+  func testUnEncuadreQueNoSeEntiendeNoCuenta() {
+    XCTAssertEqual(Recorte("3 2500 0 5000 10000")?.texto, "3 2500 0 5000 10000")
+    for malo in [nil, "", "0 0 0 1", "4 0 0 10000 10000", "0 6000 0 5000 10000", "0 -1 0 10 10", "a b c d e"] {
+      XCTAssertNil(Recorte(malo))
+    }
+    XCTAssertNil(recorteDe(Data()))
+    XCTAssertNil(recorteDe(Data("no es una foto".utf8)))
+  }
+
+  func testAlGirarLaCompletaSigueCompleta() {
+    let f = PorEncuadrar(foto(800, 400), .libre)
+    f.girar(.libre)
+    XCTAssertEqual(f.foto.size, CGSize(width: 400, height: 800))
+    XCTAssertEqual(f.proporcion(.libre), 0.5)
+    XCTAssertEqual(f.zona, CGRect(x: 0, y: 0, width: 1, height: 1))
+    f.forma = .cuadrada
+    f.centrar(.libre)
+    XCTAssertEqual(f.zona, CGRect(x: 0, y: 0.25, width: 1, height: 0.5))
+  }
+
+  func testLaProporcionSeLeeDelEncabezado() {
+    XCTAssertEqual(proporcionDe(achicar(foto(1200, 800), maximo: 300)), 1.5)
+    XCTAssertNil(proporcionDe(Data("no es una foto".utf8)))
+  }
 }

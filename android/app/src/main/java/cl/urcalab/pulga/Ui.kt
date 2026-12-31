@@ -36,7 +36,9 @@ import android.widget.TextView
 import kotlin.math.abs
 
 const val TINTA = 0xFF12131A.toInt()
-const val NARANJO = 0xFFEA9230.toInt()
+/** El del logo, oscurecido lo justo para que lo blanco se lea encima. */
+const val NARANJO = 0xFFD67618.toInt()
+/** Todavía más oscuro, para que se lea como texto sobre blanco. */
 const val ACENTO = 0xFFB8620E.toInt()
 const val ROJO = 0xFFB93232.toInt()
 const val GRIS = 0xFF5B5A63.toInt()
@@ -131,7 +133,7 @@ fun Context.forma(color: Int, radio: Int, borde: Int? = null) = GradientDrawable
 private fun toque(fondo: Drawable?, mascara: Drawable? = null) =
     RippleDrawable(ColorStateList.valueOf(0x22000000), fondo, mascara)
 
-fun Context.boton(t: CharSequence, fondo: Int = NARANJO, tinta: Int = TINTA, tocar: () -> Unit) =
+fun Context.boton(t: CharSequence, fondo: Int = NARANJO, tinta: Int = Color.WHITE, tocar: () -> Unit) =
     Button(this, null, 0).apply {
         text = t
         textSize = 17f
@@ -331,11 +333,11 @@ private fun Context.enCirculo(v: TextView, fondo: Int, lado: Int): View {
 }
 
 /** Con un ícono chico abajo a la derecha: qué fue, o que tocando se pone una foto. */
-fun Context.conInsignia(v: View, lado: Int, i: Icono?, fondo: Int) = FrameLayout(this).apply {
+fun Context.conInsignia(v: View, lado: Int, i: Icono?) = FrameLayout(this).apply {
     addView(v, FrameLayout.LayoutParams(dp(lado), dp(lado)))
-    if (i != null) addView(icono(i, 0f, if (fondo == NARANJO) TINTA else Color.WHITE).apply {
+    if (i != null) addView(icono(i, 0f, Color.WHITE).apply {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
-        background = forma(fondo, 12, Color.WHITE)
+        background = forma(NARANJO, 12, Color.WHITE)
     }, FrameLayout.LayoutParams(dp(23), dp(23), Gravity.BOTTOM or Gravity.END))
     layoutParams = LinearLayout.LayoutParams(dp(lado + 5), dp(lado + 3))
 }
@@ -479,8 +481,7 @@ open class Hoja(val act: MainActivity, titulo: String, cerrar: String, final: Vi
 
 fun imagen(base64: String?): Bitmap? = base64?.let {
     runCatching {
-        val b = java.util.Base64.getDecoder().decode(it)
-        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)
+        abrirEncuadrada(java.util.Base64.getDecoder().decode(it))
     }.getOrNull()
 }
 
@@ -490,14 +491,18 @@ private val retratos = android.util.LruCache<String, Bitmap>(20)
 fun retrato(base64: String?): Bitmap? =
     base64?.let { retratos[it] ?: imagen(it)?.also { b -> retratos.put(it, b) } }
 
-/** De una sola, para guardarla dentro de un registro. Entrega nulo si se elige quitarla. */
-fun MainActivity.elegirFoto(maximo: Int, hay: Boolean, listo: (String?) -> Unit) {
-    val opciones = listOf("Sacar foto", "Elegir de la galería") + listOfNotNull("Quitar foto".takeIf { hay })
-    AlertDialog.Builder(this).setItems(opciones.toTypedArray()) { _, i ->
-        if (i == 2) listo(null) else pedirFotos(camara = i == 0, maximo, hecho = SOLO_AQUI) {
-            listo(java.util.Base64.getEncoder().encodeToString(it[0]))
-        }
-    }.show()
+/** De una sola, para guardarla dentro de un registro. Entrega nulo si se elige quitar la [actual]. */
+fun MainActivity.elegirFoto(maximo: Int, marco: Marco, actual: String?, listo: (String?) -> Unit) {
+    fun entregar(jpg: ByteArray) = listo(java.util.Base64.getEncoder().encodeToString(jpg))
+    fun traer(camara: Boolean) = pedirFotos(camara, maximo, hecho = SOLO_AQUI, marco = marco) { entregar(it[0]) }
+    val opciones = ArrayList<Pair<String, () -> Unit>>()
+    if (actual != null) opciones += "Encuadrar" to {
+        encuadrarDeNuevo(this, java.util.Base64.getDecoder().decode(actual), marco, ::entregar)
+    }
+    opciones += "Sacar foto" to { traer(camara = true) }
+    opciones += "Elegir de la galería" to { traer(camara = false) }
+    if (actual != null) opciones += "Quitar foto" to { listo(null) }
+    AlertDialog.Builder(this).setItems(opciones.map { it.first }.toTypedArray()) { _, i -> opciones[i].second() }.show()
 }
 
 /** A todo el ancho de la pantalla. */
@@ -527,7 +532,7 @@ private fun MainActivity.fotoDeHecho(id: String, ancho: Int, alto: Int): ImageVi
 /** Pregunta de dónde sacarlas. Con [hecho], sobreviven a que el teléfono cierre Pulga por la cámara. */
 fun MainActivity.sumarFotos(quedan: Int, hecho: String? = null, agregar: (List<ByteArray>) -> Unit) {
     AlertDialog.Builder(this).setItems(arrayOf("Sacar foto", "Elegir de la galería")) { _, i ->
-        pedirFotos(camara = i == 0, FotoHecho.LADO, quedan, hecho, agregar)
+        pedirFotos(camara = i == 0, FotoHecho.LADO, quedan, hecho, listo = agregar)
     }.show()
 }
 
@@ -563,8 +568,7 @@ fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, ca
                 background = act.forma(SUAVE, 14)
                 outlineProvider = ViewOutlineProvider.BACKGROUND
                 clipToOutline = true
-                setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(
-                    jpg, 0, jpg.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }))
+                setImageBitmap(abrirEncuadrada(jpg, muestra = 4))
                 contentDescription = "Quitar foto ${i + 1} de ${jpgs.size}"
                 setOnClickListener {
                     AlertDialog.Builder(act).setItems(arrayOf("Quitar foto")) { _, _ -> jpgs -= jpg; cambio() }.show()
@@ -574,13 +578,15 @@ fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, ca
     }
 
 /**
- * Las primeras fotos, a todo el ancho de la lista: una sola, dos lado a lado, o una y dos más al
- * costado. No se desplaza: ahí el gesto es de la fila.
+ * Las primeras fotos, a todo el ancho de la lista: una sola con su forma, dos lado a lado, o una y
+ * dos más al costado. No se desplaza: ahí el gesto es de la fila.
  */
 fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>) {
     val ancho = act.anchoUtil
     val medio = (ancho - 6) / 2
-    val alto = if (ids.size == 1) ancho * 4 / 5 else ancho * 2 / 3
+    // Una muy larga ocuparía toda la pantalla, o casi nada.
+    val suya = act.pulga.hogar?.get(ids[0])?.let(::FotoHecho)?.proporcion ?: 1.25
+    val alto = if (ids.size == 1) (ancho / suya.coerceIn(0.75, 1.9)).toInt() else ancho * 2 / 3
     val bajo = (alto - 6) / 2
     fun LinearLayout.foto(i: Int, w: Int, h: Int, arriba: Int = 0, antes: Int = 0) {
         val foto = act.fotoDeHecho(ids[i], w, h)
@@ -632,7 +638,7 @@ private fun verFotos(
     var i = ids.indexOf(primera)
     lateinit var hoja: Hoja
     lateinit var mostrar: () -> Unit
-    val borrar = act.enlace("Borrar", ROJO) {
+    val borrar = act.botonIcono(Icono.BORRAR, "Borrar foto", ROJO) {
         act.preguntar("¿Borrar la foto?", "No se puede recuperar.", "Borrar") {
             quitar(ids.removeAt(i))
             // Queda a la vista la que sigue, o la anterior si era la última.
@@ -640,13 +646,28 @@ private fun verFotos(
             if (ids.isEmpty()) hoja.dismiss() else mostrar()
         }
     }
-    hoja = Hoja(act, "Foto", "Listo", borrar)
+    val encuadrar = Escuadras(act) {
+        val id = ids[i]
+        act.telefono.pedir({ act.pulga.foto(id) }) { jpg, _ ->
+            val f = act.pulga.hogar?.get(id)?.let(::FotoHecho)
+            if (jpg != null && f != null) encuadrarDeNuevo(act, f.recorte?.let { conRecorte(jpg, it) } ?: jpg, Marco.LIBRE) {
+                act.pulga.encuadrar(id, it)
+                mostrar()
+            }
+        }
+    }
+    hoja = Hoja(act, "Foto", "Listo", act.fila {
+        addView(encuadrar)
+        poner(borrar, 48, 48)
+    })
     val fotos = PasaFotos(act, { i + it in ids.indices }) { i += it; mostrar() }
     hoja.cuerpo.llenar(act, fotos)
     mostrar = {
         val id = ids[i]
         if (ids.size > 1) hoja.titulo.text = "${i + 1} de ${ids.size}" else hoja.titulo.text = "Foto"
-        borrar.visibility = if (sePuedeQuitar(id)) View.VISIBLE else View.INVISIBLE
+        borrar.visibility = if (sePuedeQuitar(id)) View.VISIBLE else View.GONE
+        val suya = act.pulga.hogar?.get(id)?.let(::FotoHecho)
+        encuadrar.visibility = if (suya != null && act.pulga.puedeBorrar(suya)) View.VISIBLE else View.INVISIBLE
         val espera = act.texto("Cargando…", color = GRIS).apply {
             gravity = Gravity.CENTER
             margen(32)

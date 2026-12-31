@@ -53,7 +53,7 @@ class Hogar(
      */
     val fotos
         get() = de(Tipo.FOTO_HECHO, ::FotoHecho).filter { FotoHecho.NOMBRE.matches(it.id) }
-            .sortedWith(compareBy({ it.r.marca }, { it.id }))
+            .sortedWith(compareBy({ it.puesta }, { it.id }))
     fun fotosDe(hecho: String) = fotos.filter { it.hecho == hecho }
 
     val quitadas get() = de(Tipo.QUITADA, ::Quitada)

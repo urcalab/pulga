@@ -62,17 +62,31 @@ veces. La rutina no cambia, y si alguien igual la hizo, se ve.
 
 ## Las fotos
 
+Antes de guardarse, todas pasan por «Encuadrar»: se mueven, se acercan y se giran dentro del marco en
+que se van a ver. Es un círculo para la mascota y las personas, 1,6 a 1 para la manada, y en el resto
+lo elige quien la sube: completa, cuadrada, horizontal o vertical.
+
+La foto se guarda entera y el encuadre aparte, así que se puede cambiar cuando se quiera. Va escrito
+en un comentario al principio del mismo JPEG: `pulga`, los cuartos de vuelta y la zona que se ve, en
+diezmilésimos (`pulga 0 0 2500 10000 5000`). Una versión que no lo conoce muestra la foto entera.
+
 Van en todo lo que se marca o se anota: comidas, paseos, remedios y notas. Cada una es un registro
-`foto-paseo` (`hecho` y `persona`), para que dos personas puedan sumar a lo mismo sin pisarse; el
-nombre quedó de cuando solo iban en los paseos. La imagen va aparte: el teléfono la achica a 1600 px, con lo que
-pierde la ubicación, la cifra con la clave de la manada y la sube a R2 (`pulga-fotos`) con el id
-del registro como nombre. Son hasta 10 en cada cosa y 500 MB por manada.
+`foto-paseo` (`hecho`, `persona`, `proporcion`, `encuadre` y `puesta`), para que dos personas puedan
+sumar a lo mismo sin pisarse; el nombre quedó de cuando solo iban en los paseos. `proporcion` es el
+ancho dividido en el alto, y sirve para dejarle su lugar a la foto antes de que llegue; las que no la
+traen se ven a 1,25.
+`encuadre` y `puesta` están solo si se volvió a encuadrar: el primero reemplaza al de la imagen, que
+no se sube de nuevo, y la segunda es la marca con que se sumó, para que no cambie de lugar.
+
+La imagen va aparte: el teléfono la achica a 1600 px (hasta 2048 si se ve solo una parte), con lo que
+pierde la ubicación, la cifra con la clave de la manada y la sube a R2 (`pulga-fotos`) con el id del
+registro como nombre. Son hasta 10 en cada cosa y 500 MB por manada.
 
 En el teléfono, `fotos/<manada>` guarda lo que falta subir; una vez arriba pasa a la caché del
 sistema y se vuelve a bajar si hace falta. Sin manada, las fotos no salen del teléfono.
 
-La borra quien la sacó o un dueño. El servidor la saca de R2 un minuto después, con una alarma
-que reintenta si falla.
+La encuadra o la borra quien la sacó o un dueño. Al borrarla, el servidor la saca de R2 un minuto
+después, con una alarma que reintenta si falla.
 
 Las de perfil son chicas y van dentro de un registro cifrado, como el resto de los datos:
 

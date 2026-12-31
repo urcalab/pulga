@@ -428,6 +428,68 @@ class DatosTest {
         assertEquals("28 dic 2026", fechaCorta("2026-12-28"))
     }
 
+    // Encuadrar fotos
+
+    @Test fun elMarcoPartePorElMedioYLoMasGrandeQueCabe() {
+        assertEquals(Zona(0.25f, 0f, 0.5f, 1f), Zona.centrada(foto = 2f, marco = 1f))
+        assertEquals(Zona(0f, 0.25f, 1f, 0.5f), Zona.centrada(foto = 0.5f, marco = 1f))
+        assertEquals(Zona(0f, 0f, 1f, 1f), Zona.centrada(foto = 1.5f, marco = 1.5f))
+    }
+
+    @Test fun laFotoNoSeSaleDelMarco() {
+        val total = Zona.centrada(foto = 2f, marco = 1f)
+        assertEquals(0f, total.mover(9f, 9f).x, 0f)
+        assertEquals(total.copy(x = 0.5f), total.mover(-9f, -9f))
+        // Un dedo que avanza medio marco corre la foto medio marco.
+        assertEquals(0f, total.mover(0.5f, 0f).x, 0.001f)
+        // Al alejarla del todo vuelve a llenar el marco, y no se acerca sin fin.
+        val cerca = total.acercar(100f, 1f, 1f, total)
+        assertEquals(total.ancho / 5, cerca.ancho, 0.001f)
+        assertEquals(total, cerca.acercar(0.001f, 0f, 0f, total).copy(x = total.x))
+        // Lo que está bajo los dedos queda donde mismo.
+        val doble = total.acercar(2f, 0.25f, 0.75f, total)
+        assertEquals(total.x + total.ancho * 0.25f, doble.x + doble.ancho * 0.25f, 0.001f)
+        assertEquals(total.alto * 0.75f, doble.y + doble.alto * 0.75f, 0.001f)
+        assertEquals(doble.ancho / doble.alto, total.ancho / total.alto, 0.001f)
+    }
+
+    @Test fun `El encuadre viaja dentro de la foto y se puede cambiar`() {
+        // Mide 800 por 400.
+        val antes = byteArrayOf(-1, -40, -1, -64, 0, 11, 8, 1, -112, 3, 32, 1, 2)
+        assertNull(recorteDe(antes))
+        val r = Recorte(1, Zona(0f, 0.25f, 1f, 0.5f))
+        val otra = conRecorte(antes, r)
+        assertEquals(r, recorteDe(otra))
+        assertEquals("1 0 2500 10000 5000", r.texto)
+        // Girada queda de 400 por 800, y de eso se ve la mitad del alto.
+        assertEquals(1.0, proporcionDe(otra)!!, 0.0)
+        assertEquals(2.0, proporcionDe(otra, Recorte.ENTERA)!!, 0.0)
+        // Otro encuadre reemplaza al anterior, y al dejarla entera vuelve a ser la misma.
+        val tercera = Recorte(0, Zona(0.5f, 0f, 0.5f, 1f))
+        assertEquals(tercera, recorteDe(conRecorte(otra, tercera)))
+        assertArrayEquals(antes, conRecorte(otra, Recorte.ENTERA))
+    }
+
+    @Test fun `Un encuadre que no se entiende no cuenta`() {
+        assertEquals("3 2500 0 5000 10000", Recorte.leer("3 2500 0 5000 10000")?.texto)
+        for (malo in listOf(null, "", "0 0 0 1", "4 0 0 10000 10000", "0 6000 0 5000 10000", "0 -1 0 10 10", "a b c d e"))
+            assertNull(Recorte.leer(malo))
+        assertNull(recorteDe(ByteArray(0)))
+        assertNull(recorteDe("no es una foto".toByteArray()))
+    }
+
+    @Test fun laProporcionSeLeeDelEncabezado() {
+        fun jpg(marca: Int, ancho: Int, alto: Int) = listOf(
+            0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 1, 1, 0xFF, 0xC4, 0, 3, 9, 0xFF, marca, 0, 17, 8,
+            alto shr 8, alto and 255, ancho shr 8, ancho and 255, 3, 0, 0).map { it.toByte() }.toByteArray()
+        assertEquals(1.5, proporcionDe(jpg(0xC0, 1200, 800))!!, 0.0)
+        assertEquals(0.67, proporcionDe(jpg(0xC2, 800, 1200))!!, 0.0)
+        assertNull(proporcionDe(jpg(0xC0, 0, 800)))
+        assertNull(proporcionDe(jpg(0xDA, 1200, 800)))
+        assertNull(proporcionDe("no es una foto".toByteArray()))
+        assertNull(proporcionDe(ByteArray(0)))
+    }
+
     /** Lo lee otro programa: ver la salida en build/qr.txt. */
     @Test fun elQrCabeYSeEscribe() {
         val m = Qr.crear(ejemplo("cifrado.json").getString("enlace"))

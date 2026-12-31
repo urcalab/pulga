@@ -97,7 +97,7 @@ struct Persona: Vista {
 
   /// Derivado, para que dos teléfonos no le guarden dos fotos.
   var idCara: String { "cara-\(id)" }
-  static let ladoCara: CGFloat = 384
+  static let ladoCara: CGFloat = 1024
 }
 
 struct Rutina: Vista {
@@ -198,6 +198,13 @@ struct FotoHecho: Vista {
   let r: Registro
   var hecho: String? { r.texto("hecho") }
   var persona: String? { r.texto("persona") }
+
+  /// Ancho dividido en alto, para dejarle su lugar antes de que llegue.
+  var proporcion: Double? { r.decimal("proporcion") }
+  /// Si se volvió a encuadrar. Si no, vale el que trae la imagen.
+  var recorte: Recorte? { Recorte(r.texto("encuadre")) }
+  /// Cuándo se sumó. Encuadrarla de nuevo no la cambia de lugar.
+  var puesta: Marca { r.texto("puesta").flatMap(Marca.init) ?? r.marca }
 
   static let maximas = 10
   static let lado: CGFloat = 1600

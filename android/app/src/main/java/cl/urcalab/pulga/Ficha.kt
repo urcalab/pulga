@@ -263,7 +263,7 @@ private fun editarMascota(act: MainActivity, m: Mascota) {
             if (clave == "nombre") nombre = it
             anotar(clave, it.oNada())
         }
-        foto(512, m.foto, "Agregar foto", { act.foto(it, 104) }) { anotar("foto", it) }
+        foto(Persona.LADO_CARA, m.foto, "Agregar foto", { act.foto(it, 104) }) { anotar("foto", it) }
         libre("Nombre", "nombre", tipo = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         libre("Especie", "especie")
         lateinit var raza: android.widget.EditText

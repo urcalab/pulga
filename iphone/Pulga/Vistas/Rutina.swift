@@ -138,7 +138,7 @@ struct EditorRutina: View {
             Button {
               if puesto { dias.remove(d) } else { dias.insert(d) }
             } label: {
-              Text(letrasDias[d - 1]).fontWeight(.bold)
+              Text(letrasDias[d - 1]).fontWeight(.bold).foregroundStyle(puesto ? .white : Color.tinta)
                 .frame(width: 38, height: 38)
                 .background(puesto ? Color.naranjo : .white, in: .circle)
                 .frame(maxWidth: .infinity, minHeight: 44)

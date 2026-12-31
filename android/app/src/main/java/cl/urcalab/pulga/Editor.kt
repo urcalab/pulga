@@ -202,13 +202,17 @@ class Editor(
         }, arriba = 24)
 
     /** Una foto que se saca o se elige de la galería. */
-    fun foto(maximo: Int, inicial: String?, redonda: Boolean, agregar: String, alCambiar: (String?) -> Unit) {
+    fun foto(
+        maximo: Int, inicial: String?, agregar: String,
+        /** Cómo se muestra, si no es a todo el ancho. */
+        redonda: ((String?) -> View)? = null, alCambiar: (String?) -> Unit,
+    ) {
         var actual = inicial
         val caja = cuerpo.poner(act.columna { gravity = Gravity.CENTER_HORIZONTAL }, arriba = 16)
         fun pintar() {
             caja.removeAllViews()
-            if (redonda) {
-                caja.addView(act.foto(actual, 104))
+            if (redonda != null) {
+                caja.addView(redonda(actual))
             } else {
                 imagen(actual)?.let { b ->
                     caja.poner(android.widget.ImageView(act).apply {
@@ -218,21 +222,14 @@ class Editor(
                     }, alto = 180)
                 }
             }
-            fun poner(jpg: String?) {
-                actual = jpg
-                alCambiar(jpg)
-                cambio()
-                pintar()
-            }
             val texto = if (actual == null) agregar else "Cambiar foto"
             caja.poner(act.enlace(act.conIcono(Icono.CAMARA, texto)) {
-                val opciones = listOf("Sacar foto", "Elegir de la galería") +
-                    listOfNotNull("Quitar foto".takeIf { actual != null })
-                AlertDialog.Builder(act).setItems(opciones.toTypedArray()) { _, i ->
-                    if (i == 2) poner(null) else act.pedirFotos(camara = i == 0, maximo) {
-                        poner(java.util.Base64.getEncoder().encodeToString(it[0]))
-                    }
-                }.show()
+                act.elegirFoto(maximo, actual != null) {
+                    actual = it
+                    alCambiar(it)
+                    cambio()
+                    pintar()
+                }
             }, JUSTO)
         }
         pintar()

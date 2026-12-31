@@ -239,6 +239,48 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertNil(deEma)
   }
 
+  func testLasFotosDeLaManadaLleganATodos() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    let cami = t.cami.yo!
+    t.cami.ponerFoto("cami", a: cami)
+    t.leo.ponerFotoManada("todos")
+    for p in [t.cami, t.leo, t.ema, t.cami] { await p.sincronizar() }
+    for p in [t.leo, t.ema, t.cami] {
+      XCTAssertEqual(p.hogar!.cara(cami), "cami")
+      XCTAssertEqual(p.hogar!.fotoManada, "todos")
+    }
+    // No es algo que haya que avisar.
+    XCTAssertEqual(salieron(t.leo), [])
+
+    t.cami.ponerFoto(nil, a: cami)
+    t.cami.ponerFoto("otra", a: cami)
+    for p in [t.cami, t.leo] { await p.sincronizar() }
+    XCTAssertEqual(t.leo.hogar!.cara(cami), "otra")
+    // Al sacar a alguien se va también su foto.
+    t.leo.borrar(cami.id)
+    for p in [t.leo, t.ema] { await p.sincronizar() }
+    XCTAssertNil(t.ema.hogar!.cara(cami))
+  }
+
+  /// Una versión anterior rechazaba las fotos de quien cuida, sin guardar que faltaban.
+  func testAlActualizarSeRecibeTodoDeNuevo() {
+    var e = Enlace()
+    e.hasta = 40
+    XCTAssertEqual(Enlace(json: e.json)?.hasta, 40)
+    XCTAssertEqual(Enlace(json: e.json.merging(["version": 2]) { $1 })?.hasta, 0)
+  }
+
+  func testSalirAPasearCumpleElPaseoQueTocaba() {
+    let p = telefono()
+    p.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    let r = p.guardar(Tipo.rutina, ["clase": "paseo", "titulo": "Paseo corto", "hora": "07:30"])!
+    XCTAssertEqual(pasear(p, fotos: []).rutina, r.id)
+    XCTAssertEqual(p.hogar!.hechos[0].titulo, "Paseo corto")
+    // El segundo ya no es el de la mañana.
+    XCTAssertNil(pasear(p, fotos: []).rutina)
+  }
+
   func testTodoLoQueSeAnotaPuedeLlevarFotos() async throws {
     let t = try await conManada()
     _ = salieron(t.leo)
@@ -256,7 +298,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
         "duenos: Cami anotó algo de Luna | Nota · 2 fotos · Vomitó",
       ])
     await t.leo.sincronizar()
-    let nota = t.leo.hogar!.extras(ahora)[0]
+    let nota = t.leo.hogar!.hechos.first { $0.rutina == nil }!
     XCTAssertEqual(t.leo.hogar!.fotos(de: desayuno.id).count, 1)
     XCTAssertEqual(t.leo.hogar!.fotos(de: nota.id).count, 2)
     let foto = await t.leo.foto(t.leo.hogar!.fotos(de: desayuno.id)[0].id)
@@ -289,7 +331,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     XCTAssertEqual(salieron(t.leo), [])
     for p in [t.leo, t.ema, t.cami] {
       XCTAssertEqual(
-        p.hogar!.hechos.map(p.hogar!.detalle), ["07:50 · Ema · Comió la mitad"])
+        p.hogar!.hechos.map { p.hogar!.detalle($0) }, ["07:50 · Ema · Comió la mitad"])
       XCTAssertEqual(p.hogar!.tareas(ahora, ahora: ahora)[0].estado, .hecho)
     }
     // Ya no es de Cami.

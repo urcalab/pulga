@@ -54,6 +54,11 @@ struct Hogar: Identifiable, Equatable {
   }
   var rutinas: [Rutina] { de(Tipo.rutina) { ($0.hora, $0.id) < ($1.hora, $1.id) } }
   var hechos: [Hecho] { de(Tipo.hecho) { ($0.inicio, $0.id) > ($1.inicio, $1.id) } }
+  /// Los de un solo día, sin ordenar toda la historia.
+  func hechos(el fecha: String) -> [Hecho] {
+    registros.values.filter { $0.tipo == Tipo.hecho && !$0.borrado && $0.texto("fecha") == fecha }
+      .map(Hecho.init(r:)).sorted { ($0.inicio, $0.id) > ($1.inicio, $1.id) }
+  }
   var salud: [Salud] {
     de(Tipo.salud) {
       ($0.fecha ?? $0.proxima ?? "", $0.id) > ($1.fecha ?? $1.proxima ?? "", $1.id)
@@ -85,6 +90,18 @@ struct Hogar: Identifiable, Equatable {
   func persona(_ id: String?) -> Persona? {
     guard let r = self[id], r.tipo == Tipo.persona else { return nil }
     return Persona(r: r)
+  }
+
+  /// JPEG chico en base64. El registro lo puede escribir cualquiera, pero solo vale la foto
+  /// que dice ser de esa persona.
+  func cara(_ p: Persona) -> String? {
+    guard let r = self[p.idCara], r.tipo == Tipo.cara, r.texto("persona") == p.id else { return nil }
+    return r.texto("jpg")
+  }
+
+  static let idFotoManada = "foto-manada"
+  var fotoManada: String? {
+    self[Self.idFotoManada].flatMap { $0.tipo == Tipo.manada ? $0.texto("jpg") : nil }
   }
 
   /// Si ya entró a la manada con su teléfono.
@@ -144,7 +161,8 @@ struct Hogar: Identifiable, Equatable {
   ) -> Bool {
     func permitido(_ r: Registro) -> Bool {
       autor.rol.edita(r.tipo)
-        || ([Tipo.hecho, Tipo.fotoHecho].contains(r.tipo) && r.datos["persona"] == .texto(autor.id))
+        || ([Tipo.hecho, Tipo.fotoHecho, Tipo.cara].contains(r.tipo)
+          && r.datos["persona"] == .texto(autor.id))
     }
     return permitido(nuevo) && (actual.map(permitido) ?? true)
   }

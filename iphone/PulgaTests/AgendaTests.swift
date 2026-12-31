@@ -49,10 +49,54 @@ final class AgendaTests: XCTestCase {
 
   func testAvisaSiDosPersonasDieronLaMismaComida() {
     var h = casa
+    func veces() -> [Int] { h.feed(ahora: a(20), dias: 1).dias[0].publicaciones.map(\.veces) }
     marcar(&h, "desayuno", "leo")
-    XCTAssertFalse(h.tareas(hoy, ahora: a(9))[0].repetida)
-    marcar(&h, "desayuno", "ema")
-    XCTAssertTrue(h.tareas(hoy, ahora: a(9))[0].repetida)
+    XCTAssertEqual(veces(), [1])
+    // Lo avisa la última, que es la que está de más.
+    marcar(&h, "desayuno", "ema", "comida", a(8, 40))
+    XCTAssertEqual(veces(), [2, 1])
+    // Dos paseos son dos paseos.
+    marcar(&h, "paseo", "leo", "paseo", a(18))
+    marcar(&h, "paseo", "ema", "paseo", a(19))
+    XCTAssertEqual(veces(), [1, 1, 2, 1])
+  }
+
+  func testLoHechoVaPorDiaYLoUltimoPrimero() {
+    var h = casa
+    marcar(&h, "desayuno", "leo")
+    marcar(&h, "paseo", "ema", "paseo", a(19))
+    marcar(&h, "desayuno", "ema", "comida", fecha(2026, 12, 26, 8))
+    marcar(&h, "desayuno", "ema", "comida", fecha(2026, 11, 2, 8))
+    marcar(&h, "desayuno", "ema", "comida", fecha(2026, 11, 1, 8))
+    h.poner(Tipo.fotoHecho, "foto-0001", ["hecho": .texto(h.hechos[0].id), "persona": "ema"])
+
+    let feed = h.feed(ahora: a(20), dias: 9)
+    XCTAssertEqual(
+      feed.dias.map(\.id),
+      ["2026-12-28", "2026-12-27", "2026-12-26", "2026-12-25", "2026-12-24", "2026-12-23",
+        "2026-12-22", "2026-12-21", "2026-11-02"])
+    XCTAssertEqual(feed.dias[0].publicaciones.map(\.hecho.rutina), ["paseo", "desayuno"])
+    XCTAssertEqual(feed.dias[0].publicaciones.map(\.fotos), [["foto-0001"], []])
+    // Lo pendiente de hoy va arriba, y lo de hace más de una semana ya no se reclama.
+    XCTAssertEqual(feed.dias[0].sinMarcar.count, 0)
+    XCTAssertEqual(feed.dias[1].sinMarcar.map(\.id), ["desayuno"])
+    XCTAssertEqual(feed.dias[2].sinMarcar.count, 0)
+    XCTAssertEqual(feed.dias[8].sinMarcar.count, 0)
+    XCTAssertTrue(feed.hayMas)
+    XCTAssertFalse(h.feed(ahora: a(20), dias: 10).hayMas)
+    XCTAssertEqual(h.feed(ahora: a(20), dias: 10).dias.count, 10)
+  }
+
+  func testSalirAPasearCumpleElPaseoMasCercano() {
+    var h = casa
+    h.poner(Tipo.rutina, "manana", ["clase": "paseo", "titulo": "Paseo", "hora": "08:30"])
+    func toca(_ ahora: Date) -> String? { h.paseoQueToca(ahora: ahora)?.id }
+    XCTAssertEqual(toca(a(7)), "manana")
+    XCTAssertEqual(toca(a(10, 30)), "manana")
+    XCTAssertNil(toca(a(14)))
+    XCTAssertEqual(toca(a(17, 5)), "paseo")
+    marcar(&h, "manana", "leo", "paseo", a(8))
+    XCTAssertNil(toca(a(9)))
   }
 
   func testRespetaDiasTurnosYFechaDeInicio() {

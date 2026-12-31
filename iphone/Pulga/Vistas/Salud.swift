@@ -35,7 +35,7 @@ struct PantallaSalud: View {
         if pulga.puedo(Tipo.salud) {
           ToolbarItem { Button("Agregar", systemImage: "plus") { hoja = .nuevo(.vacuna) } }
         }
-        BotonEmergencia()
+        ToolbarItem(placement: .primaryAction) { BotonEmergencia() }
       }
     }
     .sheet(item: $hoja) {
@@ -139,7 +139,7 @@ struct FotoMascota: View {
 
   var body: some View {
     Group {
-      if let foto = imagen(jpg) {
+      if let foto = retrato(jpg) {
         Image(uiImage: foto).resizable().scaledToFill()
       } else {
         Image(systemName: "pawprint.fill").font(.system(size: lado * 0.4))

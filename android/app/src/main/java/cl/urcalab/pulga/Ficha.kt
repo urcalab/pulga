@@ -237,7 +237,7 @@ private fun editarSalud(
         campo("Veterinario o clínica", lugar, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { lugar = it }
         campo("Nota", nota, varias = true) { nota = it }
         pie("Indicaciones o resultados.")
-        foto(1280, foto, redonda = false, "Foto del carnet o receta") { foto = it }
+        foto(1280, foto, "Foto del carnet o receta") { foto = it }
         if (salud != null) borrado(
             "Eliminar", "¿Eliminar ${salud.titulo}?", if (kgInicial == null) "También se elimina en los otros teléfonos."
             else "También se elimina el peso de ese día, en todos los teléfonos.") {
@@ -263,7 +263,7 @@ private fun editarMascota(act: MainActivity, m: Mascota) {
             if (clave == "nombre") nombre = it
             anotar(clave, it.oNada())
         }
-        foto(512, m.foto, redonda = true, "Agregar foto") { anotar("foto", it) }
+        foto(512, m.foto, "Agregar foto", { act.foto(it, 104) }) { anotar("foto", it) }
         libre("Nombre", "nombre", tipo = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         libre("Especie", "especie")
         lateinit var raza: android.widget.EditText

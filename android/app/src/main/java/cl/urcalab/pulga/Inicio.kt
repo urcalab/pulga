@@ -122,6 +122,14 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
     val p = act.pulga
     val edita = p.soyDueno
     poner(act.titulo("Manada", 32f))
+    val portada = retrato(h.fotoManada)
+    val cambiar = { act.elegirFoto(1024, portada != null) { p.ponerFotoManada(it) } }
+    if (portada != null) poner(act.fotoAncha(portada).apply {
+        contentDescription = if (edita) "Cambiar la foto de la manada" else "Foto de la manada"
+        if (edita) setOnClickListener { cambiar() }
+    }, alto = act.anchoUtil * 5 / 8, arriba = 12)
+    else if (edita) poner(
+        act.secundario(act.conIcono(Icono.CAMARA, "Agregar una foto de la manada"), cambiar), arriba = 12)
     seccion("Quiénes cuidan a ${h.mascota?.nombre}", "Agregar".takeIf { edita }) { editarPersona(act, null) }
     val cuenta = h.reparto(p.ahora())
     for (persona in h.personas) {
@@ -135,6 +143,11 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
             if (soyYo) "${persona.nombre} (tú)" else persona.nombre, resumen.joinToString(" · "),
             act.avatar(persona), tocar = if (edita) ({ editarPersona(act, persona) }) else null
         ) {
+            // Los dueños también la cambian al editar a la persona; los demás, solo aquí.
+            val falta = h.cara(persona) == null
+            if (soyYo && (falta || !edita)) poner(act.enlace(if (falta) "Poner foto" else "Cambiar foto") {
+                act.elegirFoto(Persona.LADO_CARA, !falta) { p.ponerFoto(it, persona) }
+            })
             if (edita && !soyYo && !h.estaDentro(persona)) poner(act.enlace("Invitar") { invitar(act, persona) })
         }
         linea()
@@ -159,7 +172,7 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
         val activa = otro === h
         renglon(
             otro.mascota?.nombre ?: "Mascota", if (activa) "La que estás viendo" else "Toca para verla",
-            act.icono(Icono.HUELLA), tocar = if (activa) null else ({ p.activar(otro) })
+            act.foto(otro.mascota?.foto, 40), tocar = if (activa) null else ({ p.activar(otro) })
         ) {
             poner(act.botonIcono(Icono.BORRAR, "Quitar de este teléfono", GRIS) {
                 val acompanada = otro.personas.size > 1 && otro.enlace?.creada == true
@@ -234,12 +247,17 @@ private fun editarPersona(act: MainActivity, persona: Persona?) {
     var nombre = persona?.nombre ?: ""
     var telefono = persona?.telefono ?: ""
     var rol = persona?.rol ?: Rol.CUIDADOR
+    val color = persona?.color ?: p.hogar?.personas?.size ?: 0
+    val antes = persona?.let { p.hogar?.cara(it) }
+    var foto = antes
     Editor(act, persona?.nombre ?: "Nueva persona", listo = { nombre.isNotBlank() }, guardar = {
         val d = datos("nombre" to nombre.trim(), "telefono" to telefono.oNada())
         if (rol != persona?.rol) d.put("rol", rol.clave)
-        if (persona == null) d.put("color", p.hogar?.personas?.size ?: 0)
-        p.guardar(Tipo.PERSONA, d, persona?.id)
+        if (persona == null) d.put("color", color)
+        val r = p.guardar(Tipo.PERSONA, d, persona?.id)
+        if (r != null && foto != antes) p.ponerFoto(foto, Persona(r))
     }).apply {
+        foto(Persona.LADO_CARA, foto, "Agregar foto", { act.cara(it, nombre, color, 104) }) { foto = it }
         campo("Nombre", nombre, NOMBRES) { nombre = it }
         campo("Teléfono", telefono, InputType.TYPE_CLASS_PHONE) { telefono = it }
         pie("El teléfono es para que quien cuide pueda llamarle desde la pantalla de emergencia.")

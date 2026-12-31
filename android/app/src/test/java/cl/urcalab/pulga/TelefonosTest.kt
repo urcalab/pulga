@@ -97,7 +97,7 @@ class TelefonosTest {
                 "duenos: Desayuno de Luna | Cami lo marcó a las 08:05.",
                 "duenos: Cami anotó algo de Luna | Nota · 2 fotos · Vomitó"), salieron())
         leo.sincronizar()
-        val nota = leo.hogar!!.extras(ahora.dia())[0]
+        val nota = leo.hogar!!.hechos.first { it.rutina == null }
         assertEquals(1, leo.ids(desayuno).size)
         assertEquals(2, leo.ids(nota).size)
         assertTrue(leo.foto(leo.ids(desayuno)[0])!!.contentEquals(jpg))
@@ -671,6 +671,49 @@ class TelefonosTest {
         falla("es para otra persona") { leo.entrar(i) }
         telefono().entrar(i)
         falla("ya se usó") { telefono().entrar(i) }
+    }
+
+    @Test fun lasFotosDeLaManadaLleganATodos() {
+        manada()
+        salieron()
+        val yo = cami.yo!!
+        cami.ponerFoto("cami", yo)
+        leo.ponerFotoManada("todos")
+        listOf(cami, leo, ema, cami).forEach { it.sincronizar() }
+        for (p in listOf(leo, ema, cami)) {
+            assertEquals("cami", p.hogar!!.cara(yo))
+            assertEquals("todos", p.hogar!!.fotoManada)
+        }
+        // No es algo que haya que avisar.
+        assertEquals(emptyList<String>(), salieron())
+
+        cami.ponerFoto(null, yo)
+        cami.ponerFoto("otra", yo)
+        cami.sincronizar()
+        leo.sincronizar()
+        assertEquals("otra", leo.hogar!!.cara(yo))
+        // Al sacar a alguien se va también su foto.
+        leo.borrar(yo.id)
+        leo.sincronizar()
+        ema.sincronizar()
+        assertNull(ema.hogar!!.cara(yo))
+    }
+
+    /** Una versión anterior rechazaba las fotos de quien cuida, sin guardar que faltaban. */
+    @Test fun alActualizarSeRecibeTodoDeNuevo() {
+        val e = Enlace(hasta = 40)
+        assertEquals(40L, Enlace.leer(e.json())?.hasta)
+        assertEquals(0L, Enlace.leer(e.json().put("version", 2))?.hasta)
+    }
+
+    @Test fun salirAPasearCumpleElPaseoQueTocaba() {
+        val p = telefono()
+        p.crearHogar(datos("nombre" to "Luna"), "Leo")
+        val r = p.guardar(Tipo.RUTINA, datos("clase" to "paseo", "titulo" to "Paseo corto", "hora" to "07:30"))!!
+        assertEquals(r.id, pasear(p).rutina)
+        assertEquals("Paseo corto", p.hogar!!.hechos[0].titulo)
+        // El segundo ya no es el de la mañana.
+        assertNull(pasear(p).rutina)
     }
 
     @Test fun elPaseoSobreviveACerrarLaApp() {

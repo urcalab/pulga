@@ -140,6 +140,29 @@ extension Fila where Inicio == Image {
 struct Avatar: View {
   let persona: Persona?
   var lado: CGFloat = 40
+  @Environment(Pulga.self) private var pulga
+
+  var body: some View {
+    if let persona {
+      Cara(
+        foto: pulga.hogar?.cara(persona), nombre: persona.nombre, color: persona.color, lado: lado)
+    } else {
+      Image(systemName: "person.2.fill")
+        .font(.system(size: lado * 0.38))
+        .foregroundStyle(Color.gris)
+        .frame(width: lado, height: lado)
+        .background(Color.suave, in: .circle)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// La foto de una persona o, si no tiene, su inicial.
+struct Cara: View {
+  let foto: String?
+  let nombre: String
+  let color: Int
+  let lado: CGFloat
 
   private static let colores = [0xF3B26B, 0xF5A8A6, 0xBCD0EA, 0xBFD8C4, 0xE3C9EE, 0xE9DDA8].map {
     Color(
@@ -148,21 +171,32 @@ struct Avatar: View {
 
   var body: some View {
     Group {
-      if let persona {
-        Text(persona.nombre.prefix(1).uppercased())
+      if let foto = retrato(foto) {
+        Image(uiImage: foto).resizable().scaledToFill().frame(width: lado, height: lado)
+          .clipShape(.circle)
+      } else {
+        Text(nombre.prefix(1).uppercased())
           .font(.system(size: lado * 0.45, weight: .heavy))
           .foregroundStyle(Color.tinta)
           .frame(width: lado, height: lado)
-          .background(Self.colores[abs(persona.color) % Self.colores.count], in: .circle)
-      } else {
-        Image(systemName: "person.2.fill")
-          .font(.system(size: lado * 0.38))
-          .foregroundStyle(Color.gris)
-          .frame(width: lado, height: lado)
-          .background(Color.suave, in: .circle)
+          .background(Self.colores[abs(color) % Self.colores.count], in: .circle)
       }
     }
     .accessibilityHidden(true)
+  }
+}
+
+extension View {
+  /// La señal de que tocando se pone una foto.
+  func conCamara(_ si: Bool = true) -> some View {
+    overlay(alignment: .bottomTrailing) {
+      if si {
+        Image(systemName: "camera.fill").font(.system(size: 10, weight: .bold))
+          .foregroundStyle(.white).frame(width: 22, height: 22)
+          .background(Color.acento, in: .circle).overlay { Circle().stroke(.white, lineWidth: 2) }
+          .offset(x: 4, y: 2)
+      }
+    }
   }
 }
 

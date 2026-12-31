@@ -24,6 +24,9 @@ struct Enlace: Equatable {
   /// Las personas que ya entraron con su teléfono.
   var dentro: [String] = []
 
+  /// Sube al agregar un tipo de registro que un cuidador puede escribir.
+  private static let version = 3
+
   init() {}
 
   init(token: String, clave: String) {
@@ -39,9 +42,9 @@ struct Enlace: Equatable {
     self.token = token
     self.clave = clave
     creada = j["creada"] as? Bool ?? true
-    // La versión anterior no entendía las fotos de paseos y dejó pasar las que subió
-    // un cuidador: se vuelve a recibir todo una vez.
-    hasta = j["version"] as? Int == 2 ? j["hasta"] as? Int ?? 0 : 0
+    // Las versiones anteriores no entendían las fotos de lo que se hace ni las de las personas, y
+    // dejaron pasar las que subió un cuidador: se vuelve a recibir todo una vez.
+    hasta = j["version"] as? Int == Self.version ? j["hasta"] as? Int ?? 0 : 0
     fotosPorBorrar = j["fotosPorBorrar"] as? [String] ?? []
     porSacar = j["porSacar"] as? [String] ?? []
     porRol = j["porRol"] as? [String: String] ?? [:]
@@ -52,7 +55,7 @@ struct Enlace: Equatable {
 
   var json: [String: Any] {
     var j: [String: Any] = [
-      "version": 2, "token": token, "clave": clave, "creada": creada, "hasta": hasta,
+      "version": Self.version, "token": token, "clave": clave, "creada": creada, "hasta": hasta,
       "porSacar": porSacar, "porRol": porRol, "fotosPorBorrar": fotosPorBorrar, "fuera": fuera,
       "dentro": dentro,
     ]

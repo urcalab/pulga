@@ -21,84 +21,153 @@ fun MainActivity.botonEmergencia() =
 
 // Hoy
 
+/** Lo que está siempre a la vista: quién es, cuánto falta y, si salieron, el paseo. */
+fun LinearLayout.arriba(act: MainActivity, h: Hogar) {
+    val p = act.pulga
+    val ahora = p.ahora()
+    cabecera(act, h, pendientes(p, h, ahora))
+    val paseo = p.paseo ?: return
+    panel {
+        val reloj = act.columna {
+            poner(act.texto(h[paseo.rutina]?.texto("titulo") ?: "De paseo", color = GRIS))
+            poner(Chronometer(act).apply {
+                // Cuenta desde el inicio aunque la app se haya cerrado.
+                base = SystemClock.elapsedRealtime() - (ahora - paseo.inicio)
+                textSize = 32f
+                typeface = GRUESA
+                setTextColor(TINTA)
+                start()
+            })
+        }
+        val botones = act.fila {
+            val n = paseo.fotos.size
+            if (n < FotoHecho.MAXIMAS) poner(act.secundario(
+                act.conIcono(Icono.CAMARA, if (n == 0) "" else "$n").trim()) {
+                act.pedirFotos(camara = true, FotoHecho.LADO) { p.agregarFotos(it) }
+            }.apply {
+                contentDescription = if (n == 0) "Sacar foto" else "Sacar otra foto, van $n"
+                background = act.forma(0xFFFFFFFF.toInt(), 26)
+                minWidth = act.dp(52)
+                margen(14, 8)
+            })
+            poner(act.boton("Terminar") { terminarPaseo(act) }, antes = 8)
+        }
+        if (act.letraGrande) {
+            poner(reloj)
+            poner(botones, arriba = 8)
+        } else poner(act.fila {
+            poner(reloj, 0, peso = 1f)
+            poner(botones)
+        })
+    }
+}
+
+private fun pendientes(p: Pulga, h: Hogar, ahora: Long) =
+    h.tareas(ahora.dia(), ahora).filter { it.estado != EstadoTarea.HECHO && it.rutina.id != p.paseo?.rutina }
+
+private fun LinearLayout.cabecera(act: MainActivity, h: Hogar, pendientes: List<Tarea>) {
+    val m = h.mascota!!
+    val atrasadas = pendientes.count { it.estado == EstadoTarea.ATRASADO }
+    val faltan = pendientes.count { it.falta }
+    val quien = act.fila {
+        val edita = act.pulga.puedo(Tipo.MASCOTA)
+        poner(act.conInsignia(act.foto(m.foto, 52), 52, Icono.CAMARA.takeIf { edita && m.foto == null }, ACENTO).apply {
+            if (!edita) return@apply
+            contentDescription = if (m.foto == null) "Poner foto de ${m.nombre}" else "Cambiar foto de ${m.nombre}"
+            comoBoton(null)
+            setOnClickListener {
+                act.elegirFoto(512, m.foto != null) { act.pulga.guardar(Tipo.MASCOTA, datos("foto" to it), m.id) }
+            }
+        }, 57, 55)
+        poner(act.columna {
+            poner(act.titulo(m.nombre, 22f).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            poner(act.texto(
+                when {
+                    atrasadas > 0 -> contar(atrasadas, "atrasada", "atrasadas")
+                    faltan > 0 -> "${if (faltan == 1) "Queda" else "Quedan"} $faltan por hoy"
+                    else -> "Todo al día"
+                }, 15f, if (atrasadas > 0) ROJO else GRIS))
+        }, 0, peso = 1f, antes = 8)
+    }
+    if (act.letraGrande) {
+        poner(quien)
+        poner(act.botonEmergencia(), JUSTO, arriba = 8)
+    } else poner(act.fila {
+        poner(quien, 0, peso = 1f)
+        poner(act.botonEmergencia(), antes = 8)
+    })
+}
+
 fun LinearLayout.hoy(act: MainActivity, h: Hogar) {
     val p = act.pulga
     val ahora = p.ahora()
-    val dia = ahora.dia().minusDays(act.atras.toLong())
-    poner(act.fila { espacio(); poner(act.botonEmergencia()) })
-    cabecera(act, h, ahora)
+    val hoy = ahora.dia()
+    // Con la letra muy grande se comería la pantalla: ahí se va con el resto.
+    if (act.letraGrande) arriba(act, h)
 
-    val paseo = p.paseo
-    if (paseo != null) {
-        panel {
-            poner(act.fila {
-                poner(act.columna {
-                    poner(act.texto("De paseo", color = GRIS))
-                    poner(Chronometer(act).apply {
-                        // Cuenta desde el inicio aunque la app se haya cerrado.
-                        base = SystemClock.elapsedRealtime() - (ahora - paseo.inicio)
-                        textSize = 32f
-                        typeface = GRUESA
-                        setTextColor(TINTA)
-                        start()
-                    })
-                }, 0, peso = 1f)
-                val n = paseo.fotos.size
-                if (n < FotoHecho.MAXIMAS) poner(act.secundario(
-                    act.conIcono(Icono.CAMARA, if (n == 0) "" else "$n").trim()) {
-                    act.pedirFotos(camara = true, FotoHecho.LADO) { p.agregarFotos(it) }
-                }.apply {
-                    contentDescription = if (n == 0) "Sacar foto" else "Sacar otra foto, van $n"
-                    background = act.forma(0xFFFFFFFF.toInt(), 26)
-                    minWidth = act.dp(52)
-                    margen(14, 8)
-                })
-                poner(act.boton("Terminar") { terminarPaseo(act) }, antes = 8)
-            })
-        }
-    } else {
-        poner(act.fila {
-            poner(act.boton(act.conIcono(Icono.HUELLA, "Salir a pasear")) { p.empezarPaseo() }.apply {
-                isEnabled = p.ajustes.paseo == null
-            }, 0, peso = 1f)
-            poner(act.secundario("Anotar") { anotarExtra(act) }, antes = 10)
-        }, arriba = 12)
+    if (p.paseo == null) {
+        val salir = act.boton(act.conIcono(Icono.HUELLA, "Salir a pasear")) { p.empezarPaseo() }
+            .apply { isEnabled = p.ajustes.paseo == null }
+        val anotar = act.secundario("Anotar") { anotarExtra(act) }
+        if (act.letraGrande) {
+            poner(salir, arriba = 12)
+            poner(anotar, JUSTO, arriba = 8)
+        } else poner(act.fila {
+            poner(salir, 0, peso = 1f)
+            poner(anotar, antes = 10)
+        }, arriba = 4)
     }
 
-    poner(act.fila {
-        poner(act.titulo(when (act.atras) { 0 -> "Hoy"; 1 -> "Ayer"; else -> fechaLarga(dia) }), 0, peso = 1f)
-        poner(act.botonIcono(Icono.ATRAS, "Día anterior") { act.atras++; act.pintar() })
-        poner(act.botonIcono(Icono.ADELANTE, "Día siguiente") { act.atras--; act.pintar() }.apply {
-            isEnabled = act.atras > 0
-            alpha = if (isEnabled) 1f else 0.3f
-        })
-    }, arriba = 20)
-
-    val tareas = h.tareas(dia, ahora)
+    val pendientes = pendientes(p, h, ahora)
     if (h.rutinas.isEmpty()) {
         vacio(
             "Todavía no hay horarios. Agrega sus comidas y paseos para que Pulga te avise.",
             "Agregar un horario".takeIf { p.puedo(Tipo.RUTINA) }) { editarRutina(act, null) }
-    } else if (tareas.isEmpty()) {
-        vacio("Este día no hay nada en la rutina.")
+    } else if (pendientes.isNotEmpty()) {
+        poner(act.titulo("Por hacer", 20f), arriba = 20)
+        for (t in pendientes) pendiente(act, t)
+    } else if (p.paseo == null) {
+        val manana = h.proxima(ahora)?.let { " Mañana: ${it.rutina.titulo}, ${it.rutina.hora}." }
+        val hubo = h.tareas(hoy, ahora).isNotEmpty()
+        poner(act.texto(
+            (if (hubo) "Listo por hoy." else "Hoy no hay nada en la rutina.") + manana.orEmpty(), color = GRIS),
+            arriba = 16)
     }
-    for (t in tareas) tarea(act, h, t)
-    for (e in h.extras(dia)) extra(act, h, e)
-    val fuera = h.quitadas(dia)
-    if (fuera.isNotEmpty()) poner(act.fila {
-        // Para devolverla si fue sin querer.
-        poner(act.texto("${if (fuera.size == 1) "No va" else "No van"}: ${fuera.joinToString { it.titulo }}", 15f, GRIS), 0, peso = 1f)
-        if (p.puedo(Tipo.QUITADA)) poner(act.enlace("Devolver") {
-            if (fuera.size == 1) p.devolver(fuera[0], dia)
-            else android.app.AlertDialog.Builder(act).setTitle("Devolver")
-                .setItems(fuera.map { "${it.titulo}, ${it.hora}" }.toTypedArray()) { _, i -> p.devolver(fuera[i], dia) }
-                .show()
-        })
-        minimumHeight = act.dp(56)
-    })
+    val fuera = h.quitadas(hoy)
+    // Para devolverla si fue sin querer.
+    if (fuera.isNotEmpty()) resumen(
+        act, "${if (fuera.size == 1) "No va" else "No van"}: ${fuera.joinToString { it.titulo }}",
+        "Devolver".takeIf { p.puedo(Tipo.QUITADA) }, fuera, { "${it.titulo}, ${it.hora}" }) { p.devolver(it, hoy) }
+
+    val feed = h.feed(ahora, act.dias)
+    act.hayMas = feed.hayMas
+    for (d in feed.dias) {
+        poner(act.titulo(when (d.dia) { hoy -> "Hoy"; hoy.minusDays(1) -> "Ayer"; else -> fechaLarga(d.dia) }, 20f),
+            arriba = 24)
+        for (x in d.publicaciones) publicacion(act, h, x)
+        if (d.sinMarcar.isNotEmpty()) resumen(
+            act, "Sin marcar: ${d.sinMarcar.joinToString { it.rutina.titulo }}", "Marcar", d.sinMarcar,
+            { "${it.rutina.titulo}, ${it.rutina.hora}" }) { editarHecho(act, null, it) }
+    }
 }
 
-/** La fila con sus fotos, y lo que hace al deslizarla si hay algo que se pueda hacer. */
+/** Varias cosas en una línea, con un solo botón. Si es más de una, pregunta cuál. */
+private fun <T> LinearLayout.resumen(
+    act: MainActivity, texto: String, accion: String?, cosas: List<T>, nombre: (T) -> String, hacer: (T) -> Unit,
+) = poner(act.fila {
+    poner(act.texto(texto, 15f, GRIS), 0, peso = 1f)
+    if (accion != null) poner(act.enlace(accion) {
+        if (cosas.size == 1) hacer(cosas[0])
+        else android.app.AlertDialog.Builder(act).setTitle(accion)
+            .setItems(cosas.map(nombre).toTypedArray()) { _, i -> hacer(cosas[i]) }.show()
+    })
+    minimumHeight = act.dp(56)
+})
+
+/** Una fila que se puede deslizar, si hay algo que hacer con ella. */
 private fun LinearLayout.deslizable(
     act: MainActivity, otra: Pair<String, () -> Unit>?, vuelve: Boolean, armar: LinearLayout.() -> Unit,
 ) {
@@ -107,110 +176,70 @@ private fun LinearLayout.deslizable(
     linea()
 }
 
-private fun borrar(act: MainActivity, nombre: String, e: Hecho): Pair<String, () -> Unit>? {
-    if (!act.pulga.puedeDeshacer(e)) return null
-    return nombre to {
-        val fotos = act.pulga.hogar?.fotosDe(e.id).orEmpty()
-        act.preguntar(
-            "¿$nombre «${e.titulo}»?", if (fotos.isEmpty()) "No se puede recuperar." else "También se borran sus fotos.",
-            nombre) { act.pulga.borrar(e.id) }
-    }
-}
-
-private fun LinearLayout.muestra(act: MainActivity, h: Hogar, hechos: List<Hecho>) {
-    val ids = hechos.flatMap { h.fotosDe(it.id) }.map { it.id }
-    if (ids.isNotEmpty()) muestraFotos(act, ids)
-}
-
-private fun LinearLayout.extra(act: MainActivity, h: Hogar, e: Hecho) {
-    val otra = borrar(act, "Borrar", e)
-    deslizable(act, otra, vuelve = true) {
-        renglon(e.titulo, h.detalle(e), act.icono(e.clase.icono), tocar = { abrirHecho(act, e) }) {
-            poner(act.icono(Icono.ADELANTE, 24f, GRIS), 48)
-        }.getChildAt(0).comoBoton(otra)
-        muestra(act, h, listOf(e))
-    }
-}
-
-private fun LinearLayout.cabecera(act: MainActivity, h: Hogar, ahora: Long) {
-    val t = h.proxima(ahora)
-    poner(act.fila {
-        gravity = Gravity.BOTTOM
-        poner(act.columna {
-            poner(act.titulo(h.mascota!!.nombre, 38f).apply {
-                maxLines = 1
-                setAutoSizeTextTypeUniformWithConfiguration(20, 38, 1, 2)
-            }, alto = 52)
-            edad(h.mascota?.nacimiento, ahora)?.let { poner(act.texto(it, color = GRIS)) }
-            if (t != null) {
-                val tarde = t.estado == EstadoTarea.ATRASADO
-                poner(act.texto(
-                    when {
-                        tarde -> "Falta marcar"
-                        t.cuando <= ahora -> "Ahora toca"
-                        t.cuando.dia() == ahora.dia() -> "Lo próximo"
-                        else -> "Mañana"
-                    }, color = if (tarde) ROJO else GRIS), arriba = 28)
-            }
-            poner(act.titulo(t?.let { "${it.rutina.titulo}, ${it.rutina.hora}" } ?: "Todo al día", 20f),
-                arriba = if (t == null) 28 else 0)
-        }, 0, peso = 1f)
-        if (!act.letraGrande) poner(act.dibujo(), 165, antes = 8)
-    }, arriba = 4)
-}
-
-private fun LinearLayout.tarea(act: MainActivity, h: Hogar, t: Tarea) {
+private fun LinearLayout.pendiente(act: MainActivity, t: Tarea) {
     val p = act.pulga
-    val hecha = t.estado == EstadoTarea.HECHO
+    val titulo = t.rutina.titulo
+    val tarde = t.estado == EstadoTarea.ATRASADO
     val toca = t.responsable?.let { if (it.id == p.yo?.id) "te toca a ti" else "le toca a ${it.nombre}" }
-    val detalle =
-        if (hecha) t.hechos.joinToString("\n") { h.detalle(it) }
-        else listOfNotNull(t.rutina.hora, "hoy ya pasó".takeIf { t.yaPaso }, toca, t.rutina.detalle).joinToString(" · ")
-    val ultimo = t.hechos.lastOrNull()
-    val otra =
-        if (ultimo != null) borrar(act, "Desmarcar", ultimo)
-        else if (p.puedo(Tipo.QUITADA)) "Quitar" to { p.quitar(t) } else null
-    deslizable(act, otra, vuelve = hecha) {
-        renglon(t.rutina.titulo, detalle, act.icono(
-            t.rutina.clase.icono, color = if (t.estado == EstadoTarea.ATRASADO) ROJO else TINTA),
-            alerta = t.estado == EstadoTarea.ATRASADO, tocar = { abrir(act, h, t) }
+    // Un paseo no se marca de un toque: se sale. El que ya se dio se anota tocando la fila.
+    val sale = t.rutina.clase == Clase.PASEO
+    val otra = if (p.puedo(Tipo.QUITADA)) "Quitar" to { p.quitar(t) } else null
+    deslizable(act, otra, vuelve = false) {
+        renglon(
+            titulo, listOfNotNull(t.rutina.hora, "hoy ya pasó".takeIf { t.yaPaso }, toca, t.rutina.detalle)
+                .joinToString(" · "),
+            act.icono(t.rutina.clase.icono, color = if (tarde) ROJO else TINTA), alerta = tarde,
+            tocar = { editarHecho(act, null, t) }
         ) {
-            if (t.rutina.clase == Clase.PASEO && !hecha && act.atras == 0 && p.ajustes.paseo == null) {
-                poner(act.botonIcono(Icono.EMPEZAR, "Empezar ${t.rutina.titulo}") { p.empezarPaseo(t.rutina) })
-            }
             poner(act.fila {
                 gravity = Gravity.CENTER
-                contentDescription = if (hecha) "${t.rutina.titulo}, listo" else "Marcar ${t.rutina.titulo}"
+                contentDescription = if (sale) "Empezar $titulo" else "Marcar $titulo"
                 comoBoton(null)
-                poner((if (hecha) act.icono(Icono.LISTO, 20f) else View(act)).apply {
-                    background =
-                        if (hecha) act.forma(NARANJO, 17) else act.forma(0xFFFFFFFF.toInt(), 17, GRIS)
+                poner((if (sale) act.icono(Icono.EMPEZAR, 22f, ACENTO) else View(act)).apply {
+                    background = act.forma(0xFFFFFFFF.toInt(), 17, if (sale) ACENTO else GRIS)
                 }, 34, 34)
                 setOnClickListener {
-                    if (hecha) return@setOnClickListener abrir(act, h, t)
+                    if (sale && p.ajustes.paseo != null) return@setOnClickListener editarHecho(act, null, t)
                     it.performHapticFeedback(
                         if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
                         else HapticFeedbackConstants.VIRTUAL_KEY)
-                    p.marcar(t)
+                    if (sale) p.empezarPaseo(t.rutina) else p.marcar(t)
                 }
             }, 48, 48)
         }.getChildAt(0).comoBoton(otra)
-        muestra(act, h, t.hechos)
-        if (t.repetida) {
-            val n = t.hechos.size
-            poner(act.texto(act.conIcono(
-                Icono.ALERTA,
-                if (t.rutina.clase == Clase.MEDICAMENTO) "Se marcó $n veces: revisen que no haya sido doble dosis."
-                else "Se marcó $n veces: puede que haya comido doble."), 15f, ROJO)).setPadding(0, 0, 0, act.dp(10))
-        }
     }
 }
 
-private fun abrir(act: MainActivity, h: Hogar, t: Tarea) {
-    if (t.hechos.size > 1) android.app.AlertDialog.Builder(act).setTitle("¿Cuál quieres ver?")
-        .setItems(t.hechos.map(h::detalle).toTypedArray()) { _, i -> abrirHecho(act, t.hechos[i]) }
-        .show()
-    else if (t.hechos.isEmpty()) editarHecho(act, null, t) else abrirHecho(act, t.hechos[0])
+/** Algo que se hizo: quién, qué, su nota y sus fotos. */
+private fun LinearLayout.publicacion(act: MainActivity, h: Hogar, x: Publicacion) {
+    val e = x.hecho
+    val verbo = if (e.rutina == null) "Borrar" else "Desmarcar"
+    val otra = if (!act.pulga.puedeDeshacer(e)) null else verbo to {
+        act.preguntar(
+            "¿$verbo «${e.titulo}»?",
+            if (x.fotos.isNotEmpty()) "También se borran sus fotos."
+            else if (e.rutina == null) "No se puede recuperar." else "Queda otra vez como pendiente.",
+            verbo) { act.pulga.borrar(e.id) }
+    }
+    deslizable(act, otra, vuelve = true) {
+        renglon(
+            e.titulo, h.detalle(e, conNota = false),
+            act.conInsignia(act.avatar(h.persona(e.persona), 44), 44, e.clase.icono, NARANJO),
+            tocar = { abrirHecho(act, e) }
+        ).getChildAt(0).comoBoton(otra)
+        e.nota?.let { n ->
+            poner(act.texto(n)).apply {
+                setPadding(0, 0, 0, act.dp(12))
+                setOnClickListener { abrirHecho(act, e) }
+            }
+        }
+        if (x.fotos.isNotEmpty()) muestraFotos(act, x.fotos)
+        if (x.veces > 1) poner(act.texto(act.conIcono(
+            Icono.ALERTA,
+            if (e.clase == Clase.MEDICAMENTO) "Se marcó ${x.veces} veces: revisen que no haya sido doble dosis."
+            else "Se marcó ${x.veces} veces: puede que haya comido doble."), 15f, ROJO))
+            .setPadding(0, 0, 0, act.dp(12))
+    }
 }
 
 private fun abrirHecho(act: MainActivity, e: Hecho) =

@@ -18,25 +18,20 @@ struct PantallaHoy: View {
 
   @Environment(Pulga.self) private var pulga
   @Environment(\.dynamicTypeSize) private var letra
-  /// Días hacia atrás. Se cuenta desde hoy para que a medianoche avance solo.
-  @State private var atras = 0
+  /// Cuántos días de lo hecho se muestran. Al llegar al final aparecen más.
+  @State private var dias = 7
   @State private var hoja: Hoja?
   @State private var marcadas = 0
   @State private var camara = false
   @State private var porBorrar: (hecho: Hecho, verbo: String)?
-  /// La tarea que se marcó varias veces y en la que falta elegir cuál abrir.
-  @State private var varias: String?
 
   var body: some View {
-    NavigationStack {
-      // Para que algo pase a «atrasado» con la app abierta.
-      TimelineView(.everyMinute) { _ in
-        if let hogar = pulga.hogar { lista(hogar, pulga.ahora()) }
-      }
-      .toolbar { BotonEmergencia() }
-      .navigationBarTitleDisplayMode(.inline)
+    // Para que algo pase a «atrasado» con la app abierta.
+    TimelineView(.everyMinute) { _ in
+      if let hogar = pulga.hogar { pantalla(hogar, pulga.ahora()) }
     }
     .sensoryFeedback(.success, trigger: marcadas)
+    .sensoryFeedback(.start, trigger: pulga.ajustes.paseo?.inicio) { $1 != nil }
     .fullScreenCover(isPresented: $camara) {
       Camara { pulga.agregarFotos([achicar($0, maximo: FotoHecho.lado)]) }.ignoresSafeArea()
     }
@@ -61,187 +56,207 @@ struct PantallaHoy: View {
     }
   }
 
-  private func lista(_ hogar: Hogar, _ ahora: Date) -> some View {
-    let dia = ahora.mas(dias: -atras)
-    let tareas = hogar.tareas(dia, ahora: ahora)
+  private func pantalla(_ hogar: Hogar, _ ahora: Date) -> some View {
+    let tareas = hogar.tareas(ahora, ahora: ahora)
+    let pendientes = tareas.filter { $0.estado != .hecho && $0.id != pulga.paseo?.rutina }
+    let feed = hogar.feed(ahora: ahora, dias: dias)
+    // Con la letra muy grande se comería la pantalla: ahí se va con el resto.
+    let fija = !letra.isAccessibilitySize
     return List {
-      Cabecera(hogar: hogar, ahora: ahora).sinLinea()
-      if let paseo = pulga.paseo { enCurso(paseo) } else { acciones }
-      dias(dia).sinLinea()
+      if !fija { arriba(hogar, pendientes) }
+      if pulga.paseo == nil { acciones }
       if hogar.rutinas.isEmpty {
         Vacio(
           "Todavía no hay horarios. Agrega sus comidas y paseos para que Pulga te avise.",
           boton: pulga.puedo(Tipo.rutina) ? "Agregar un horario" : nil) { hoja = .horario }
-      } else if tareas.isEmpty {
-        Vacio("Este día no hay nada en la rutina.")
+      } else if !pendientes.isEmpty {
+        titulo("Por hacer")
+        ForEach(pendientes) { pendiente($0) }
+      } else if pulga.paseo == nil {
+        Text(descanso(hogar, ahora, hubo: !tareas.isEmpty)).foregroundStyle(Color.gris).sinLinea()
       }
-      ForEach(tareas) { fila($0, hogar) }
-      ForEach(hogar.extras(dia)) { extra($0, hogar) }
-      quitadas(hogar.quitadas(dia), dia)
+      quitadas(hogar.quitadas(ahora), ahora)
+      ForEach(feed.dias) { d in
+        titulo(d.id == ahora.iso ? "Hoy" : d.id == ahora.mas(dias: -1).iso ? "Ayer" : largo(d.dia))
+        ForEach(d.publicaciones) { publicacion($0, hogar) }
+        if !d.sinMarcar.isEmpty { sinMarcar(d.sinMarcar) }
+      }
+      if feed.hayMas {
+        // Otro cada vez, para que al llegar a él pida los que siguen.
+        ProgressView().id(dias).frame(maxWidth: .infinity).sinLinea().onAppear { dias += 7 }
+      }
     }
+    .environment(\.defaultMinListRowHeight, 28)
     .listaBlanca()
     .refreshable { await pulga.sincronizar() }
-  }
-
-  private func dias(_ dia: Date) -> some View {
-    HStack(spacing: 0) {
-      Text(atras == 0 ? "Hoy" : atras == 1 ? "Ayer" : titulo(dia))
-        .font(.title2.weight(.heavy)).accessibilityAddTraits(.isHeader)
-      Spacer()
-      Group {
-        Button("Día anterior", systemImage: "chevron.left") { atras += 1 }
-        Button("Día siguiente", systemImage: "chevron.right") { atras -= 1 }.disabled(atras == 0)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      if fija {
+        VStack(spacing: 10) { arriba(hogar, pendientes) }
+          .padding(.horizontal, 16).padding(.vertical, 8).background(.white)
       }
-      .fontWeight(.semibold).frame(width: 44, height: 44)
     }
-    .labelStyle(.iconOnly).buttonStyle(.borderless)
   }
 
-  private func titulo(_ dia: Date) -> String {
+  /// Lo que está siempre a la vista: quién es, cuánto falta y, si salieron, el paseo.
+  @ViewBuilder private func arriba(_ hogar: Hogar, _ pendientes: [Tarea]) -> some View {
+    Cabecera(hogar: hogar, pendientes: pendientes).sinLinea()
+    if let paseo = pulga.paseo { enCurso(paseo, hogar) }
+  }
+
+  private func titulo(_ t: String) -> some View {
+    Text(t).font(.title3.weight(.heavy)).accessibilityAddTraits(.isHeader)
+      .listRowInsets(EdgeInsets(top: 20, leading: 16, bottom: 2, trailing: 16)).sinLinea()
+  }
+
+  private func largo(_ dia: Date) -> String {
     let t = escribir(dia, "EEEE d 'de' MMMM")
     return t.prefix(1).uppercased() + t.dropFirst()
   }
 
-  private func fila(_ t: Tarea, _ hogar: Hogar) -> some View {
-    let hecha = t.estado == .hecho
+  private func descanso(_ hogar: Hogar, _ ahora: Date, hubo: Bool) -> String {
+    let manana = hogar.proxima(ahora: ahora).map { " Mañana: \($0.rutina.titulo), \($0.rutina.hora)." }
+    return (hubo ? "Listo por hoy." : "Hoy no hay nada en la rutina.") + (manana ?? "")
+  }
+
+  // MARK: Por hacer
+
+  private func pendiente(_ t: Tarea) -> some View {
     let toca = t.responsable.map { $0.id == pulga.yo?.id ? "te toca a ti" : "le toca a \($0.nombre)" }
-    let detalle =
-      hecha
-      ? t.hechos.map(hogar.detalle).joined(separator: "\n")
-      : [t.rutina.hora, t.yaPaso ? "hoy ya pasó" : nil, toca, t.rutina.detalle]
-        .compactMap { $0 }.joined(separator: " · ")
-    return VStack(alignment: .leading, spacing: 8) {
-      Fila(
-        t.rutina.titulo, detalle, icono: t.rutina.clase.icono, alerta: t.estado == .atrasado,
-        tocar: { abrir(t) }
-      ) {
-        HStack(spacing: 4) {
-          if t.rutina.clase == .paseo, !hecha, atras == 0, pulga.ajustes.paseo == nil {
-            Button("Empezar \(t.rutina.titulo)", systemImage: "play.fill") {
-              pulga.empezarPaseo(t.rutina)
-            }
-            .labelStyle(.iconOnly).foregroundStyle(Color.acento).frame(width: 44, height: 44)
-          }
-          Button {
-            if hecha {
-              abrir(t)
-            } else {
-              withAnimation { pulga.marcar(t) }
-              marcadas += 1
-            }
-          } label: {
-            Circle()
-              .fill(hecha ? Color.naranjo : .clear)
-              .strokeBorder(hecha ? Color.naranjo : Color.gris, lineWidth: 2)
-              .overlay {
-                if hecha {
-                  // El círculo no crece con la letra, así que el visto tampoco.
-                  Image(systemName: "checkmark").font(.system(size: 17, weight: .heavy))
-                    .foregroundStyle(Color.tinta)
-                }
-              }
-              .frame(width: 34, height: 34)
-              .frame(width: 44, height: 44)
-          }
-          .accessibilityLabel(hecha ? "\(t.rutina.titulo), listo" : "Marcar \(t.rutina.titulo)")
+    let detalle = [t.rutina.hora, t.yaPaso ? "hoy ya pasó" : nil, toca, t.rutina.detalle]
+      .compactMap { $0 }.joined(separator: " · ")
+    // Un paseo no se marca de un toque: se sale. El que ya se dio se anota tocando la fila.
+    let sale = t.rutina.clase == .paseo
+    return Fila(
+      t.rutina.titulo, detalle, icono: t.rutina.clase.icono, alerta: t.estado == .atrasado,
+      tocar: { hoja = .tarea(t) }
+    ) {
+      Button {
+        if !sale {
+          withAnimation { pulga.marcar(t) }
+          marcadas += 1
+        } else if pulga.ajustes.paseo == nil {
+          withAnimation { pulga.empezarPaseo(t.rutina) }
+        } else {
+          hoja = .tarea(t)
         }
-        .buttonStyle(.borderless)
+      } label: {
+        Circle().strokeBorder(sale ? Color.acento : .gris, lineWidth: 2)
+          .overlay {
+            // El círculo no crece con la letra, así que lo de adentro tampoco.
+            if sale {
+              Image(systemName: "play.fill").font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color.acento).offset(x: 1)
+            }
+          }
+          .frame(width: 34, height: 34)
+          .frame(width: 44, height: 44)
+          .contentShape(.circle)
       }
-      .confirmationDialog(
-        "¿Cuál quieres ver?", isPresented: Binding { varias == t.id } set: { if !$0 { varias = nil } },
-        titleVisibility: .visible
-      ) {
-        ForEach(t.hechos, id: \.id) { h in Button(hogar.detalle(h)) { hoja = .hecho(h) } }
-      }
-      muestra(t.hechos, hogar)
-      if t.repetida {
-        Label(
-          t.rutina.clase == .medicamento
-            ? "Se marcó \(t.hechos.count) veces: revisen que no haya sido doble dosis."
-            : "Se marcó \(t.hechos.count) veces: puede que haya comido doble.",
-          systemImage: "exclamationmark.triangle.fill"
-        )
-        .font(.subheadline).foregroundStyle(Color.rojo)
-      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel("\(sale ? "Empezar" : "Marcar") \(t.rutina.titulo)")
     }
-    .swipeActions(allowsFullSwipe: !hecha) {
-      if let ultimo = t.hechos.last {
-        borrar(ultimo, "Desmarcar", "arrow.uturn.backward")
-      } else if pulga.puedo(Tipo.quitada) {
+    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+    .swipeActions {
+      if pulga.puedo(Tipo.quitada) {
         Button("Quitar", systemImage: "trash") { withAnimation { pulga.quitar(t) } }.tint(.rojo)
       }
     }
   }
 
-  private func abrir(_ t: Tarea) {
-    if t.hechos.count > 1 {
-      varias = t.id
-    } else {
-      hoja = t.hechos.first.map(Hoja.hecho) ?? .tarea(t)
-    }
-  }
-
-  private func extra(_ h: Hecho, _ hogar: Hogar) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Button { hoja = .hecho(h) } label: {
-        Fila(
-          h.titulo, hogar.detalle(h), icono: h.clase.icono,
-          final: {
-            Image(systemName: "chevron.right").foregroundStyle(Color.gris).frame(width: 44)
-              .accessibilityHidden(true)
-          })
-      }
-      .buttonStyle(.plain)
-      muestra([h], hogar)
-    }
-    .swipeActions(allowsFullSwipe: false) { borrar(h, "Borrar", "trash") }
-  }
-
-  @ViewBuilder private func borrar(_ h: Hecho, _ verbo: String, _ icono: String) -> some View {
-    if pulga.puedeDeshacer(h) {
-      Button(verbo, systemImage: icono) {
-        if pulga.hogar?.fotos(de: h.id).isEmpty == false {
-          porBorrar = (h, verbo)
-        } else {
-          withAnimation { pulga.borrar(h.id) }
-        }
-      }
-      .tint(.rojo)
-    }
-  }
-
-  @ViewBuilder private func muestra(_ hechos: [Hecho], _ hogar: Hogar) -> some View {
-    let ids = hechos.flatMap { hogar.fotos(de: $0.id) }.map(\.id)
-    // Bajo el texto, no bajo el ícono.
-    if !ids.isEmpty { MuestraFotos(ids: ids).padding(.leading, 42).padding(.bottom, 4) }
-  }
-
-  /// Lo que se quitó ese día, para devolverlo si fue sin querer.
+  /// Lo que se quitó hoy, para devolverlo si fue sin querer.
   @ViewBuilder private func quitadas(_ fuera: [Rutina], _ dia: Date) -> some View {
     if !fuera.isEmpty {
-      HStack {
-        Text("\(fuera.count == 1 ? "No va" : "No van"): \(fuera.map(\.titulo).joined(separator: ", "))")
-          .font(.subheadline).foregroundStyle(Color.gris)
-        Spacer()
-        if !pulga.puedo(Tipo.quitada) {
-        } else if fuera.count == 1 {
-          Button("Devolver") { withAnimation { pulga.devolver(fuera[0], dia) } }.enLinea()
-        } else {
-          Menu("Devolver") {
-            ForEach(fuera) { r in
-              Button("\(r.titulo), \(r.hora)") { withAnimation { pulga.devolver(r, dia) } }
-            }
-          }
-          .enLinea()
-        }
-      }
-      .sinLinea()
+      resumen(
+        "\(fuera.count == 1 ? "No va" : "No van"): \(fuera.map(\.titulo).joined(separator: ", "))",
+        pulga.puedo(Tipo.quitada) ? "Devolver" : nil, fuera, { "\($0.titulo), \($0.hora)" }
+      ) { r in withAnimation { pulga.devolver(r, dia) } }
     }
   }
 
+  private func sinMarcar(_ t: [Tarea]) -> some View {
+    resumen(
+      "Sin marcar: \(t.map(\.rutina.titulo).joined(separator: ", "))", "Marcar", t,
+      { "\($0.rutina.titulo), \($0.rutina.hora)" }) { hoja = .tarea($0) }
+  }
+
+  /// Varias cosas en una línea, con un solo botón. Si es más de una, pregunta cuál.
+  private func resumen<T: Identifiable>(
+    _ texto: String, _ accion: String?, _ cosas: [T], _ nombre: @escaping (T) -> String,
+    _ hacer: @escaping (T) -> Void
+  ) -> some View {
+    HStack {
+      Text(texto).font(.subheadline).foregroundStyle(Color.gris)
+      Spacer()
+      if let accion {
+        if cosas.count == 1 {
+          Button(accion) { hacer(cosas[0]) }.enLinea()
+        } else {
+          Menu(accion) { ForEach(cosas) { c in Button(nombre(c)) { hacer(c) } } }.enLinea()
+        }
+      }
+    }
+    .sinLinea()
+  }
+
+  // MARK: Lo que se hizo
+
+  private func publicacion(_ p: Publicacion, _ hogar: Hogar) -> some View {
+    let h = p.hecho
+    return VStack(alignment: .leading, spacing: 10) {
+      Button { hoja = .hecho(h) } label: {
+        VStack(alignment: .leading, spacing: 8) {
+          Fila(titulo: h.titulo, detalle: hogar.detalle(h, conNota: false)) {
+            Avatar(persona: hogar.persona(h.persona), lado: 44)
+              .overlay(alignment: .bottomTrailing) { insignia(h.clase) }
+          } final: {
+          }
+          if let nota = h.nota { Text(nota).fixedSize(horizontal: false, vertical: true) }
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      if !p.fotos.isEmpty { MuestraFotos(ids: p.fotos) }
+      if p.veces > 1 {
+        Label(
+          h.clase == .medicamento
+            ? "Se marcó \(p.veces) veces: revisen que no haya sido doble dosis."
+            : "Se marcó \(p.veces) veces: puede que haya comido doble.",
+          systemImage: "exclamationmark.triangle.fill"
+        )
+        .font(.subheadline).foregroundStyle(Color.rojo)
+      }
+    }
+    .padding(.vertical, 4)
+    .swipeActions(allowsFullSwipe: false) {
+      if pulga.puedeDeshacer(h) {
+        let verbo = h.rutina == nil ? "Borrar" : "Desmarcar"
+        Button(verbo, systemImage: h.rutina == nil ? "trash" : "arrow.uturn.backward") {
+          if p.fotos.isEmpty {
+            withAnimation { pulga.borrar(h.id) }
+          } else {
+            porBorrar = (h, verbo)
+          }
+        }
+        .tint(.rojo)
+      }
+    }
+  }
+
+  private func insignia(_ c: Clase) -> some View {
+    Image(systemName: c.icono).font(.system(size: 10, weight: .bold)).foregroundStyle(Color.tinta)
+      .frame(width: 22, height: 22).background(Color.naranjo, in: .circle)
+      .overlay { Circle().stroke(.white, lineWidth: 2) }
+      .offset(x: 5, y: 3)
+  }
+
+  // MARK: Paseo
+
   private var acciones: some View {
-    HStack(spacing: 10) {
-      Button { pulga.empezarPaseo() } label: {
+    let caja =
+      letra.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    return caja {
+      Button { withAnimation { pulga.empezarPaseo() } } label: {
         Label("Salir a pasear", systemImage: "pawprint.fill").frame(maxWidth: .infinity)
       }
       .principal().disabled(pulga.ajustes.paseo != nil)
@@ -251,21 +266,21 @@ struct PantallaHoy: View {
     .sinLinea()
   }
 
-  private func enCurso(_ paseo: PaseoEnCurso) -> some View {
+  private func enCurso(_ paseo: PaseoEnCurso, _ hogar: Hogar) -> some View {
     // Sin ViewThatFits: junto con el reloj y el TimelineView de la pantalla se
     // redibuja sin parar y gasta la batería durante todo el paseo.
     Panel {
       if letra.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: 10) { reloj(paseo); terminar; sacarFoto(paseo) }
+        VStack(alignment: .leading, spacing: 10) { reloj(paseo, hogar); terminar; sacarFoto(paseo) }
       } else {
-        HStack { reloj(paseo); Spacer(); sacarFoto(paseo); terminar }
+        HStack { reloj(paseo, hogar); Spacer(); sacarFoto(paseo); terminar }
       }
     }
   }
 
-  private func reloj(_ paseo: PaseoEnCurso) -> some View {
+  private func reloj(_ paseo: PaseoEnCurso, _ hogar: Hogar) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("De paseo").foregroundStyle(Color.gris)
+      Text(hogar[paseo.rutina]?.texto("titulo") ?? "De paseo").foregroundStyle(Color.gris)
       Text(paseo.inicio, style: .timer).font(.largeTitle.weight(.black)).monospacedDigit()
     }
   }
@@ -289,35 +304,49 @@ struct PantallaHoy: View {
 
 private struct Cabecera: View {
   let hogar: Hogar
-  let ahora: Date
+  let pendientes: [Tarea]
+  @Environment(Pulga.self) private var pulga
   @Environment(\.dynamicTypeSize) private var letra
 
   var body: some View {
-    let p = hogar.proxima(ahora: ahora)
-    let antes =
-      p.map {
-        $0.estado == .atrasado
-          ? "Falta marcar"
-          : $0.cuando <= ahora ? "Ahora toca" : $0.cuando.iso == ahora.iso ? "Lo próximo" : "Mañana"
-      }
-    HStack(alignment: .bottom, spacing: 8) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(hogar.mascota?.nombre ?? "Tu mascota")
-          .font(.system(.largeTitle, weight: .black)).lineLimit(1).minimumScaleFactor(0.6)
-        if let anos = edad(hogar.mascota?.nacimiento, ahora) { Text(anos).foregroundStyle(Color.gris) }
-        Spacer(minLength: 24)
-        if let antes {
-          Text(antes).foregroundStyle(p?.estado == .atrasado ? Color.rojo : .gris)
+    let caja =
+      letra.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+    let atrasadas = pendientes.filter { $0.estado == .atrasado }.count
+    let faltan = pendientes.filter(\.falta).count
+    caja {
+      HStack(spacing: 12) {
+        foto
+        VStack(alignment: .leading, spacing: 0) {
+          Text(hogar.mascota?.nombre ?? "Tu mascota")
+            .font(.title2.weight(.black)).lineLimit(1).minimumScaleFactor(0.6)
+            .accessibilityAddTraits(.isHeader)
+          Text(
+            atrasadas > 0
+              ? contar(atrasadas, "atrasada", "atrasadas")
+              : faltan > 0 ? "\(faltan == 1 ? "Queda" : "Quedan") \(faltan) por hoy" : "Todo al día"
+          )
+          .font(.subheadline).foregroundStyle(atrasadas > 0 ? Color.rojo : .gris)
         }
-        Text(p.map { "\($0.rutina.titulo), \($0.rutina.hora)" } ?? "Todo al día")
-          .font(.title3.weight(.heavy))
       }
-      Spacer(minLength: 0)
-      if !letra.isAccessibilitySize {
-        Image("PulgaGrande").resizable().scaledToFit().frame(width: 188).accessibilityHidden(true)
-      }
+      if !letra.isAccessibilitySize { Spacer(minLength: 0) }
+      BotonEmergencia()
     }
-    .padding(.bottom, 8)
+  }
+
+  @ViewBuilder private var foto: some View {
+    let m = hogar.mascota
+    let cara = FotoMascota(jpg: m?.foto, lado: 52)
+    if let m, pulga.puedo(Tipo.mascota) {
+      ElegirFoto(
+        maximo: 512,
+        jpg: Binding { m.foto } set: { pulga.guardar(Tipo.mascota, ["foto": Valor($0)], id: m.id) }
+      ) { cara.conCamara(m.foto == nil) }
+      .buttonStyle(.borderless)
+      .accessibilityLabel(m.foto == nil ? "Poner foto de \(m.nombre)" : "Cambiar foto de \(m.nombre)")
+    } else {
+      cara.accessibilityHidden(true)
+    }
   }
 }
 

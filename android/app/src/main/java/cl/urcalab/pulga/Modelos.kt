@@ -75,6 +75,13 @@ class Persona(r: Registro) : Vista(r) {
     val telefono get() = r.texto("telefono")
     val rol get() = Rol.leer(r.texto("rol"))
     val color get() = r.largo("color")?.toInt() ?: 0
+
+    /** Derivado, para que dos teléfonos no le guarden dos fotos. */
+    val idCara get() = "cara-$id"
+
+    companion object {
+        const val LADO_CARA = 384
+    }
 }
 
 class Rutina(r: Registro) : Vista(r) {

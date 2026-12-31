@@ -15,6 +15,7 @@ struct PantallaManada: View {
     NavigationStack {
       List {
         if let hogar = pulga.hogar {
+          portada(hogar)
           personas(hogar, edita: pulga.soyDueno)
           estado(hogar)
         }
@@ -24,7 +25,7 @@ struct PantallaManada: View {
       .listaBlanca()
       .navigationTitle("Manada")
     }
-    .sheet(item: $editando) { EditorPersona($0) }
+    .sheet(item: $editando) { EditorPersona($0, foto: pulga.hogar?.cara($0)) }
     .sheet(isPresented: $agregando) { EditorPersona(nil) }
     .sheet(item: $invitando) { Invitar(persona: $0) }
     .alert(
@@ -39,6 +40,27 @@ struct PantallaManada: View {
         h.personas.count > 1 && h.enlace?.creada == true
           ? "Se borran sus datos de este teléfono. Los conservan quienes ya entraron a la manada; si nadie más ha entrado, se pierden. Para volver necesitas otra invitación."
           : "Se borran sus datos y no se pueden recuperar: nadie más los tiene.")
+    }
+  }
+
+  @ViewBuilder private func portada(_ hogar: Hogar) -> some View {
+    let foto = retrato(hogar.fotoManada)
+    if pulga.puedo(Tipo.manada) {
+      ElegirFoto(
+        maximo: 1024, jpg: Binding { hogar.fotoManada } set: { pulga.ponerFotoManada($0) }
+      ) {
+        if let foto {
+          Portada(foto: foto).accessibilityLabel("Cambiar la foto de la manada")
+        } else {
+          Label("Agregar una foto de la manada", systemImage: "camera.fill")
+            .fontWeight(.semibold).foregroundStyle(Color.acento)
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(Color.suave, in: .rect(cornerRadius: 20))
+        }
+      }
+      .buttonStyle(.borderless).sinLinea()
+    } else if let foto {
+      Portada(foto: foto).accessibilityLabel("Foto de la manada").sinLinea()
     }
   }
 
@@ -74,13 +96,14 @@ struct PantallaManada: View {
     ForEach(hogar.personas) { p in
       let soyYo = p.id == pulga.yo?.id
       HStack {
-        Button { editando = p } label: {
-          Fila(titulo: soyYo ? "\(p.nombre) (tú)" : p.nombre, detalle: resumen(p, cuenta[p.id])) {
-            Avatar(persona: p)
-          } final: {
-          }
+        Fila(
+          titulo: soyYo ? "\(p.nombre) (tú)" : p.nombre, detalle: resumen(p, cuenta[p.id]),
+          tocar: edita ? { editando = p } : nil
+        ) {
+          Avatar(persona: p)
+        } final: {
         }
-        .buttonStyle(.plain).disabled(!edita)
+        if soyYo { miFoto(p, hogar, edita: edita) }
         if edita, !soyYo, !hogar.estaDentro(p) {
           Button("Invitar") { invitando = p }.enLinea()
         }
@@ -89,6 +112,18 @@ struct PantallaManada: View {
     if !cuenta.isEmpty {
       Text("Comidas y paseos de los últimos 7 días.")
         .font(.footnote).foregroundStyle(Color.gris).sinLinea()
+    }
+  }
+
+  /// Los dueños también la cambian al editar a la persona; los demás, solo aquí.
+  @ViewBuilder private func miFoto(_ p: Persona, _ hogar: Hogar, edita: Bool) -> some View {
+    let falta = hogar.cara(p) == nil
+    if falta || !edita {
+      ElegirFoto(
+        maximo: Persona.ladoCara,
+        jpg: Binding { hogar.cara(p) } set: { pulga.ponerFoto($0, a: p) }
+      ) { Text(falta ? "Poner foto" : "Cambiar foto") }
+      .enLinea()
     }
   }
 
@@ -114,12 +149,14 @@ struct PantallaManada: View {
     ForEach(pulga.hogares) { h in
       let activa = h.id == pulga.hogar?.id
       HStack {
-        Button { pulga.activar(h) } label: {
-          Fila(
-            h.mascota?.nombre ?? "Mascota", activa ? "La que estás viendo" : "Toca para verla",
-            icono: "pawprint.fill")
+        Fila(
+          titulo: h.mascota?.nombre ?? "Mascota",
+          detalle: activa ? "La que estás viendo" : "Toca para verla",
+          tocar: activa ? nil : { pulga.activar(h) }
+        ) {
+          FotoMascota(jpg: h.mascota?.foto, lado: 40)
+        } final: {
         }
-        .buttonStyle(.plain).disabled(activa)
         Button("Quitar de este teléfono", systemImage: "trash") { quitando = h }
           .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(Color.gris)
           .frame(width: 44, height: 44)
@@ -138,6 +175,17 @@ struct PantallaManada: View {
       r.paseos > 0 ? contar(r.paseos, "paseo", "paseos") : nil,
       r.caminado >= 60 ? "\(duracionTexto(r.caminado)) caminando" : nil,
     ].compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+private struct Portada: View {
+  let foto: UIImage
+
+  var body: some View {
+    Color.suave.aspectRatio(1.6, contentMode: .fit)
+      .overlay { Image(uiImage: foto).resizable().scaledToFill() }
+      .clipShape(.rect(cornerRadius: 20)).contentShape(.rect)
+      .accessibilityElement(children: .ignore).accessibilityAddTraits(.isImage)
   }
 }
 
@@ -212,10 +260,12 @@ private struct EditorPersona: View {
   @State private var nombre: String
   @State private var telefono: String
   @State private var rol: Rol
+  @State private var foto: String?
   @State private var invitando = false
 
-  init(_ p: Persona?) {
+  init(_ p: Persona?, foto: String? = nil) {
     self.p = p
+    _foto = State(initialValue: foto)
     _nombre = State(initialValue: p?.nombre ?? "")
     _telefono = State(initialValue: p?.telefono ?? "")
     _rol = State(initialValue: p?.rol ?? .cuidador)
@@ -235,6 +285,16 @@ private struct EditorPersona: View {
             accion: { pulga.borrar(p.id) })
         }, guardar: guardar
     ) {
+      Section {
+        ElegirFoto(maximo: Persona.ladoCara, jpg: $foto) {
+          VStack {
+            Cara(foto: foto, nombre: nombre, color: p?.color ?? pulga.hogar?.personas.count ?? 0, lado: 104)
+            Text(foto == nil ? "Agregar foto" : "Cambiar foto")
+          }
+          .frame(maxWidth: .infinity)
+        }
+        .listRowBackground(Color.white)
+      }
       Section {
         TextField("Nombre", text: $nombre).textInputAutocapitalization(.words)
         TextField("Teléfono", text: $telefono).keyboardType(.phonePad)
@@ -274,7 +334,9 @@ private struct EditorPersona: View {
     ]
     if rol != p?.rol { datos["rol"] = .texto(rol.rawValue) }
     if p == nil { datos["color"] = .entero(pulga.hogar?.personas.count ?? 0) }
-    pulga.guardar(Tipo.persona, datos, id: p?.id)
+    guard let r = pulga.guardar(Tipo.persona, datos, id: p?.id) else { return }
+    let persona = Persona(r: r)
+    if foto != pulga.hogar?.cara(persona) { pulga.ponerFoto(foto, a: persona) }
   }
 }
 

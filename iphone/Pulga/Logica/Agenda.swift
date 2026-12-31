@@ -15,9 +15,32 @@ struct Tarea: Identifiable {
   let yaPaso: Bool
   var id: String { rutina.id }
   var falta: Bool { estado != .hecho && !yaPaso }
+}
 
-  /// Dos personas marcaron la misma comida: probablemente comió dos veces.
-  var repetida: Bool { rutina.clase != .paseo && hechos.count > 1 }
+/// Algo que se hizo, como se muestra en el inicio.
+struct Publicacion: Identifiable {
+  let hecho: Hecho
+  let fotos: [String]
+  /// Cuántas veces se marcó ese día la misma comida o remedio: puede que haya sido doble.
+  /// Va solo en la última; en las demás es uno.
+  let veces: Int
+  var id: String { hecho.id }
+}
+
+/// Lo que se hizo, por día y lo último primero.
+struct Feed {
+  struct Dia: Identifiable {
+    let dia: Date
+    let publicaciones: [Publicacion]
+    /// Lo que quedó pendiente, en los días que ya pasaron.
+    let sinMarcar: [Tarea]
+    var id: String { dia.iso }
+  }
+  /// Hasta cuántos días atrás se ofrece marcar lo que quedó pendiente.
+  static let atraso = 7
+
+  var dias: [Dia] = []
+  var hayMas = false
 }
 
 struct Reparto {
@@ -29,8 +52,12 @@ struct Reparto {
 
 extension Hogar {
   func tareas(_ dia: Date, ahora: Date) -> [Tarea] {
+    tareas(dia, ahora: ahora, hechos: hechos(el: dia.iso))
+  }
+
+  private func tareas(_ dia: Date, ahora: Date, hechos: [Hecho]) -> [Tarea] {
     let fecha = dia.iso
-    let porRutina = Dictionary(grouping: hechos.filter { $0.fecha == fecha }) { $0.rutina }
+    let porRutina = Dictionary(grouping: hechos) { $0.rutina }
     let fuera = Set(quitadas.filter { $0.fecha == fecha }.map(\.rutina))
     return rutinas.compactMap { r in
       // Si igual se hizo, manda lo hecho.
@@ -57,14 +84,47 @@ extension Hogar {
     let fecha = dia.iso
     let fuera = Set(quitadas.filter { $0.fecha == fecha }.map(\.rutina))
     if fuera.isEmpty { return [] }
-    let hechas = Set(hechos.filter { $0.fecha == fecha }.map(\.rutina))
+    let hechas = Set(hechos(el: fecha).map(\.rutina))
     return rutinas.filter { fuera.contains($0.id) && !hechas.contains($0.id) }
   }
 
-  /// Lo que se hizo ese día sin ser parte de la rutina.
-  func extras(_ dia: Date) -> [Hecho] {
-    let fecha = dia.iso
-    return hechos.filter { $0.fecha == fecha && self[$0.rutina] == nil }
+  /// Los últimos `dias` en que hay algo que mostrar.
+  func feed(ahora: Date, dias: Int) -> Feed {
+    let porDia = Dictionary(grouping: hechos, by: \.fecha)
+    let fotos = Dictionary(grouping: fotos, by: \.hecho)
+    let recientes = Set((1...Feed.atraso).map { ahora.mas(dias: -$0).iso })
+    var feed = Feed()
+    for fecha in recientes.union(porDia.keys).sorted(by: >) {
+      guard let dia = Date(iso: fecha) else { continue }
+      let hechos = porDia[fecha] ?? []
+      let sinMarcar =
+        recientes.contains(fecha)
+        ? tareas(dia, ahora: ahora, hechos: hechos).filter { $0.estado != .hecho } : []
+      if hechos.isEmpty, sinMarcar.isEmpty { continue }
+      if feed.dias.count == dias {
+        feed.hayMas = true
+        break
+      }
+      var veces = Dictionary(grouping: hechos.filter { $0.clase != .paseo }) { $0.rutina }
+        .mapValues(\.count)
+      feed.dias.append(
+        .init(
+          dia: dia,
+          publicaciones: hechos.map { h in
+            let n = h.clase == .paseo ? nil : h.rutina.flatMap { veces.removeValue(forKey: $0) }
+            return Publicacion(hecho: h, fotos: (fotos[h.id] ?? []).map(\.id), veces: n ?? 1)
+          }, sinMarcar: sinMarcar))
+    }
+    return feed
+  }
+
+  /// El paseo que se cumple al salir a esta hora: el más cercano de hoy que siga sin marcar,
+  /// hasta dos horas antes o después.
+  func paseoQueToca(ahora: Date) -> Rutina? {
+    func lejos(_ t: Tarea) -> TimeInterval { abs(t.cuando.timeIntervalSince(ahora)) }
+    return tareas(ahora, ahora: ahora)
+      .filter { $0.rutina.clase == .paseo && $0.estado != .hecho && lejos($0) <= 2 * 3600 }
+      .min { lejos($0) < lejos($1) }?.rutina
   }
 
   /// Lo próximo por hacer, mirando hoy y mañana.

@@ -16,6 +16,20 @@ func imagen(_ base64: String?) -> UIImage? {
   base64.flatMap { Data(base64Encoded: $0) }.flatMap(UIImage.init(data:))
 }
 
+/// Las que se repiten en la lista: la de la mascota y las de las personas.
+@MainActor func retrato(_ base64: String?) -> UIImage? {
+  guard let clave = base64 as NSString? else { return nil }
+  if let ya = retratos.object(forKey: clave) { return ya }
+  let foto = imagen(base64)?.preparingForDisplay()
+  if let foto { retratos.setObject(foto, forKey: clave) }
+  return foto
+}
+@MainActor private let retratos: NSCache<NSString, UIImage> = {
+  let c = NSCache<NSString, UIImage>()
+  c.countLimit = 20
+  return c
+}()
+
 /// Botón que ofrece sacar una foto o elegirla de la galería.
 struct PedirFotos<Etiqueta: View>: View {
   let maximo: CGFloat
@@ -115,8 +129,10 @@ struct Camara: UIViewControllerRepresentable {
 /// se puede, queda el recuadro.
 struct FotoDeHecho: View {
   let id: String
-  /// Con lado, una miniatura cuadrada; sin él, completa.
+  /// Con lado, recortada y no más grande que eso; sin él, completa.
   var lado: CGFloat?
+  /// Recortada, ocupa todo el espacio que le den en vez de un cuadrado.
+  var llena = false
   var nombre = "Foto guardada"
   var alAgrandar: (Bool) -> Void = { _ in }
   @Environment(Pulga.self) private var pulga
@@ -124,16 +140,26 @@ struct FotoDeHecho: View {
   @State private var foto: UIImage?
   @State private var buscando = true
 
+  /// Para que al volver a pasar por la lista no parpadeen.
+  private static let vistas: NSCache<NSString, UIImage> = {
+    let c = NSCache<NSString, UIImage>()
+    c.totalCostLimit = 80_000_000
+    return c
+  }()
+  private var clave: NSString { "\(id) \(lado ?? 0)" as NSString }
+
   var body: some View {
     contenido
       // También cuando vuelve la señal o el otro teléfono termina de subirla.
       .task(id: "\(id) \(pulga.vuelta)") {
         guard foto == nil else { return }
+        if let ya = Self.vistas.object(forKey: clave) { return foto = ya }
         let completa = await pulga.foto(id).flatMap(UIImage.init(data:))
         if let completa, let lado {
           let medida = lado * densidad * completa.size.width / min(completa.size.width, completa.size.height)
           let alto = medida * completa.size.height / completa.size.width
           foto = await completa.byPreparingThumbnail(ofSize: CGSize(width: medida, height: alto))
+          if let foto { Self.vistas.setObject(foto, forKey: clave, cost: Int(medida * alto) * 4) }
         } else {
           foto = completa
         }
@@ -143,17 +169,17 @@ struct FotoDeHecho: View {
 
   @ViewBuilder private var contenido: some View {
     if let lado {
-      Group {
-        if let foto {
-          Image(uiImage: foto).resizable().scaledToFill()
-        } else {
-          espera
+      Color.suave
+        .overlay {
+          if let foto = foto ?? Self.vistas.object(forKey: clave) {
+            Image(uiImage: foto).resizable().scaledToFill()
+          } else {
+            espera
+          }
         }
-      }
-      .frame(width: lado, height: lado)
-      .background(Color.suave)
-      .clipShape(.rect(cornerRadius: 14))
-      .contentShape(.rect)
+        .frame(width: llena ? nil : lado, height: llena ? nil : lado)
+        .clipShape(.rect(cornerRadius: 14))
+        .contentShape(.rect)
     } else if let foto {
       Ampliable(foto: foto, nombre: nombre, alAgrandar: alAgrandar)
     } else {
@@ -329,33 +355,40 @@ struct FotosNuevas: View {
   }
 }
 
-/// Las primeras fotos, para la lista del día. No se desplaza: ahí el gesto es de la fila.
+/// Las primeras fotos, a todo el ancho de la lista: una sola, dos lado a lado, o una y dos más
+/// al costado. No se desplaza: ahí el gesto es de la fila.
 struct MuestraFotos: View {
   let ids: [String]
   @State private var abierta: Abierta?
 
-  private static let caben = 4
-
   var body: some View {
-    let sobran = ids.count - Self.caben
-    HStack(spacing: 8) {
-      ForEach(Array(ids.prefix(Self.caben).enumerated()), id: \.element) { i, id in
-        let resto = i == Self.caben - 1 && sobran > 0
-        Button { abierta = Abierta(id: id) } label: {
-          FotoDeHecho(id: id, lado: 60)
-            .overlay {
-              if resto {
-                Text("+\(sobran + 1)").font(.headline).foregroundStyle(.white)
-                  .frame(maxWidth: .infinity, maxHeight: .infinity)
-                  .background(.black.opacity(0.5), in: .rect(cornerRadius: 14))
-              }
-            }
+    HStack(spacing: 6) {
+      foto(0)
+      if ids.count == 2 { foto(1) }
+      if ids.count > 2 {
+        VStack(spacing: 6) {
+          foto(1)
+          foto(2, sobran: ids.count - 3)
         }
-        .accessibilityLabel(resto ? "Ver las \(ids.count) fotos" : "Foto \(i + 1) de \(ids.count)")
       }
     }
+    .aspectRatio(ids.count == 1 ? 1.25 : 1.5, contentMode: .fit)
     .buttonStyle(.borderless)
     .sheet(item: $abierta) { VerFotos(ids: ids, actual: $0.id) }
+  }
+
+  private func foto(_ i: Int, sobran: Int = 0) -> some View {
+    Button { abierta = Abierta(id: ids[i]) } label: {
+      FotoDeHecho(id: ids[i], lado: 400, llena: true)
+        .overlay {
+          if sobran > 0 {
+            Text("+\(sobran)").font(.title.weight(.heavy)).foregroundStyle(.white)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .background(.black.opacity(0.5), in: .rect(cornerRadius: 14))
+          }
+        }
+    }
+    .accessibilityLabel(sobran > 0 ? "Ver las \(ids.count) fotos" : "Foto \(i + 1) de \(ids.count)")
   }
 }
 

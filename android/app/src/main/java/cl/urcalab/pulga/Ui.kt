@@ -306,15 +306,23 @@ fun View.tocable(tocar: () -> Unit) {
 
 // Piezas de las pantallas
 
-fun Context.avatar(p: Persona?, lado: Int = 40): View {
-    val colores = intArrayOf(0xF3B26B, 0xF5A8A6, 0xBCD0EA, 0xBFD8C4, 0xE3C9EE, 0xE9DDA8)
-    val v = if (p != null) {
-        texto(p.nombre.take(1).uppercase(), 0f, letra = GRUESA).apply {
-            background = forma(Color.BLACK or colores[Math.floorMod(p.color, colores.size)], lado)
-        }
-    } else {
-        icono(Icono.MANADA, 0f, GRIS).apply { background = forma(SUAVE, lado) }
+fun Context.avatar(p: Persona?, lado: Int = 40): View =
+    if (p != null) cara(app.pulga.hogar?.cara(p), p.nombre, p.color, lado)
+    else enCirculo(icono(Icono.MANADA, 0f, GRIS), SUAVE, lado)
+
+/** La foto de una persona o, si no tiene, su inicial. */
+fun Context.cara(jpg: String?, nombre: String, color: Int, lado: Int): View {
+    if (retrato(jpg) != null) return foto(jpg, lado).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    val colores = intArrayOf(0xF3B26B, 0xF5A8A6, 0xBCD0EA, 0xBFD8C4, 0xE3C9EE, 0xE9DDA8)
+    return enCirculo(
+        texto(nombre.take(1).uppercase(), 0f, letra = GRUESA),
+        Color.BLACK or colores[Math.floorMod(color, colores.size)], lado)
+}
+
+private fun Context.enCirculo(v: TextView, fondo: Int, lado: Int): View {
+    v.background = forma(fondo, lado)
     v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, lado * 0.42f)
     v.gravity = Gravity.CENTER
     v.layoutParams = LinearLayout.LayoutParams(dp(lado), dp(lado))
@@ -322,8 +330,18 @@ fun Context.avatar(p: Persona?, lado: Int = 40): View {
     return v
 }
 
+/** Con un ícono chico abajo a la derecha: qué fue, o que tocando se pone una foto. */
+fun Context.conInsignia(v: View, lado: Int, i: Icono?, fondo: Int) = FrameLayout(this).apply {
+    addView(v, FrameLayout.LayoutParams(dp(lado), dp(lado)))
+    if (i != null) addView(icono(i, 0f, if (fondo == NARANJO) TINTA else Color.WHITE).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
+        background = forma(fondo, 12, Color.WHITE)
+    }, FrameLayout.LayoutParams(dp(23), dp(23), Gravity.BOTTOM or Gravity.END))
+    layoutParams = LinearLayout.LayoutParams(dp(lado + 5), dp(lado + 3))
+}
+
 fun Context.foto(jpg: String?, lado: Int): View {
-    val b = imagen(jpg)
+    val b = retrato(jpg)
     val v = if (b == null) icono(Icono.HUELLA, lado * 0.4f, GRIS)
     else ImageView(this).apply {
         setImageBitmap(b)
@@ -466,22 +484,44 @@ fun imagen(base64: String?): Bitmap? = base64?.let {
     }.getOrNull()
 }
 
-/** Cuadrada, o completa si no lleva [lado]. Si no está en el teléfono, la baja. */
-fun MainActivity.fotoDeHecho(id: String, lado: Int?, alCargar: (Bitmap?) -> Unit = {}): ImageView =
+private val retratos = android.util.LruCache<String, Bitmap>(20)
+
+/** Las que se repiten en la lista, la de la mascota y las de las personas, se leen una sola vez. */
+fun retrato(base64: String?): Bitmap? =
+    base64?.let { retratos[it] ?: imagen(it)?.also { b -> retratos.put(it, b) } }
+
+/** De una sola, para guardarla dentro de un registro. Entrega nulo si se elige quitarla. */
+fun MainActivity.elegirFoto(maximo: Int, hay: Boolean, listo: (String?) -> Unit) {
+    val opciones = listOf("Sacar foto", "Elegir de la galería") + listOfNotNull("Quitar foto".takeIf { hay })
+    AlertDialog.Builder(this).setItems(opciones.toTypedArray()) { _, i ->
+        if (i == 2) listo(null) else pedirFotos(camara = i == 0, maximo, hecho = SOLO_AQUI) {
+            listo(java.util.Base64.getEncoder().encodeToString(it[0]))
+        }
+    }.show()
+}
+
+/** A todo el ancho de la pantalla. */
+fun MainActivity.fotoAncha(b: Bitmap) = ImageView(this).apply {
+    scaleType = ImageView.ScaleType.CENTER_CROP
+    background = forma(SUAVE, 20)
+    outlineProvider = ViewOutlineProvider.BACKGROUND
+    clipToOutline = true
+    setImageBitmap(b)
+}
+
+/** Lo que mide de ancho el contenido de una pantalla. En una ancha, las fotos no la llenan. */
+val Context.anchoUtil get() = minOf(resources.configuration.screenWidthDp - 40, 560)
+
+/** Recortada a ese tamaño. Si no está en el teléfono, la baja. */
+private fun MainActivity.fotoDeHecho(id: String, ancho: Int, alto: Int): ImageView =
     ImageView(this).apply {
-        scaleType = if (lado == null) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
-        if (lado != null) {
-            background = forma(SUAVE, 14)
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-            clipToOutline = true
-        }
-        val vista = lado?.let { telefono.miniatura(id) }
-        if (vista != null) setImageBitmap(vista)
-        // Siempre del mismo porte: la miniatura guardada sirve para la lista y para la tira.
-        else telefono.foto(id, lado?.let { dp(LADO_TIRA) }) { b ->
-            b?.let(::setImageBitmap)
-            alCargar(b)
-        }
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        background = forma(SUAVE, 14)
+        outlineProvider = ViewOutlineProvider.BACKGROUND
+        clipToOutline = true
+        val (w, h) = dp(ancho) to dp(alto)
+        val vista = telefono.miniatura(id, w, h)
+        if (vista != null) setImageBitmap(vista) else telefono.miniatura(id, w, h) { it?.let(::setImageBitmap) }
     }
 
 /** Pregunta de dónde sacarlas. Con [hecho], sobreviven a que el teléfono cierre Pulga por la cámara. */
@@ -533,28 +573,40 @@ fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, ca
         }
     }
 
-/** Las primeras fotos, para la lista del día. No se desplaza: ahí el gesto es de la fila. */
+/**
+ * Las primeras fotos, a todo el ancho de la lista: una sola, dos lado a lado, o una y dos más al
+ * costado. No se desplaza: ahí el gesto es de la fila.
+ */
 fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>) {
-    val caben = 4
-    // Bajo el texto, no bajo el ícono.
-    poner(act.fila {
-        setPadding(act.dp(46), 0, 0, act.dp(12))
-        ids.take(caben).forEachIndexed { i, id ->
-            val resto = ids.size - caben + 1
-            val foto = act.fotoDeHecho(id, 60)
-            val v = if (i < caben - 1 || resto < 2) foto.apply {
-                contentDescription = "Foto ${i + 1} de ${ids.size}"
-            } else FrameLayout(act).apply {
-                addView(foto, LLENO, LLENO)
-                addView(act.texto("+$resto", 17f, Color.WHITE, NEGRITA).apply {
-                    gravity = Gravity.CENTER
-                    background = act.forma(0x80000000.toInt(), 14)
-                }, LLENO, LLENO)
-                contentDescription = "Ver las ${ids.size} fotos"
-            }
-            v.setOnClickListener { verFotos(act, ids, id) }
-            poner(v, 60, 60, antes = if (i == 0) 0 else 8)
+    val ancho = act.anchoUtil
+    val medio = (ancho - 6) / 2
+    val alto = if (ids.size == 1) ancho * 4 / 5 else ancho * 2 / 3
+    val bajo = (alto - 6) / 2
+    fun LinearLayout.foto(i: Int, w: Int, h: Int, arriba: Int = 0, antes: Int = 0) {
+        val foto = act.fotoDeHecho(ids[i], w, h)
+        val sobran = ids.size - 3
+        val v = if (i < 2 || sobran < 1) foto.apply { contentDescription = "Foto ${i + 1} de ${ids.size}" }
+        else FrameLayout(act).apply {
+            addView(foto, LLENO, LLENO)
+            addView(act.texto("+$sobran", 28f, Color.WHITE, NEGRITA).apply {
+                gravity = Gravity.CENTER
+                background = act.forma(0x80000000.toInt(), 14)
+            }, LLENO, LLENO)
+            contentDescription = "Ver las ${ids.size} fotos"
         }
+        v.setOnClickListener { verFotos(act, ids, ids[i]) }
+        poner(v, w, h, arriba = arriba, antes = antes)
+    }
+    poner(act.fila {
+        when (ids.size) {
+            1 -> foto(0, ancho, alto)
+            2 -> { foto(0, medio, alto); foto(1, medio, alto, antes = 6) }
+            else -> {
+                foto(0, medio, alto)
+                poner(act.columna { foto(1, medio, bajo); foto(2, medio, bajo, arriba = 6) }, medio, antes = 6)
+            }
+        }
+        setPadding(0, 0, 0, act.dp(14))
     })
 }
 
@@ -564,7 +616,7 @@ fun LinearLayout.tiraFotos(
     sePuedeQuitar: (String) -> Boolean, quitar: (String) -> Unit, hecho: String? = null,
 ) = tira(act, ids.size, hecho, agregar) {
     ids.forEachIndexed { i, id ->
-        poner(act.fotoDeHecho(id, LADO_TIRA).apply {
+        poner(act.fotoDeHecho(id, LADO_TIRA, LADO_TIRA).apply {
             contentDescription = "Foto ${i + 1} de ${ids.size}"
             setOnClickListener { verFotos(act, ids, id, sePuedeQuitar, quitar) }
         }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
@@ -604,7 +656,7 @@ private fun verFotos(
         }
         fotos.cuadro.removeAllViews()
         fotos.cuadro.addView(espera, LLENO, LLENO)
-        act.telefono.foto(id, null) { b ->
+        act.telefono.foto(id) { b ->
             when {
                 // Mientras bajaba se pasó a otra.
                 ids.getOrNull(i) != id -> {}

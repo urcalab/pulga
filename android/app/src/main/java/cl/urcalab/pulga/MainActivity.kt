@@ -24,18 +24,24 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import java.io.ByteArrayOutputStream
 
+/** Para una foto que, si el teléfono cierra Pulga mientras se saca, no se puede guardar en otra parte. */
+const val SOLO_AQUI = ""
+
 class MainActivity : Activity() {
     val pulga get() = app.pulga
     val telefono get() = app.telefono
     /** Lo que está abierto encima. */
     val hojas = ArrayList<Hoja>()
-    /** Días hacia atrás. Se cuenta desde hoy para que a medianoche avance solo. */
-    var atras = 0
+    /** Cuántos días de lo hecho se muestran en el inicio. Al llegar al final aparecen más. */
+    var dias = SEMANA
+    var hayMas = false
 
     private var pestana = 0
     private lateinit var raiz: LinearLayout
     private lateinit var barra: LinearLayout
-    private val desplazables = List(4) { lazy { ScrollView(this) } }
+    private val desplazables = List(4) { i ->
+        lazy { ScrollView(this).apply { if (i == 0) setOnScrollChangeListener { _, _, y, _, _ -> masDias(this, y) } } }
+    }
     private val reloj = Handler(Looper.getMainLooper())
 
     override fun onCreate(estado: Bundle?) {
@@ -53,6 +59,11 @@ class MainActivity : Activity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         recibir(i)
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        pintar()
     }
 
     override fun onStart() {
@@ -87,8 +98,19 @@ class MainActivity : Activity() {
     // Pantallas
 
     fun ir(p: Int) {
+        if (p == pestana) desplazables[p].value.smoothScrollTo(0, 0)
+        else dias = SEMANA
         pestana = p
         pintar()
+    }
+
+    private fun masDias(caja: ScrollView, y: Int) {
+        val queda = (caja.getChildAt(0)?.height ?: return) - caja.height - y
+        if (!hayMas || queda > caja.height) return
+        hayMas = false
+        dias += SEMANA
+        // Después de terminar de moverse por este cuadro.
+        caja.post(::pintar)
     }
 
     fun pintar() {
@@ -114,6 +136,10 @@ class MainActivity : Activity() {
                 2 -> salud(this@MainActivity, h)
                 else -> manada(this@MainActivity, h)
             }
+        })
+        if (pestana == 0 && !letraGrande) raiz.poner(columna {
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            arriba(this@MainActivity, h)
         })
         raiz.poner(caja, alto = 0, peso = 1f)
         raiz.linea()
@@ -224,7 +250,7 @@ class MainActivity : Activity() {
     private var alElegir: ((List<ByteArray>) -> Unit)? = null
     private var maximo = 0
     private var cuantas = 1
-    /** De qué es la foto que se está sacando. */
+    /** De qué es la foto que se está sacando. Nulo si es del paseo en curso. */
     private var deHecho: String? = null
 
     override fun onSaveInstanceState(estado: Bundle) {
@@ -263,7 +289,7 @@ class MainActivity : Activity() {
             maximo = FotoHecho.LADO
             val hecho = pulga.hogar?.get(deHecho)?.let(::Hecho)
             if (hecho != null) alElegir = { pulga.agregarFotos(it, hecho) }
-            else if (pulga.paseo != null) alElegir = { pulga.agregarFotos(it) }
+            else if (deHecho == null && pulga.paseo != null) alElegir = { pulga.agregarFotos(it) }
         }
         val listo = alElegir ?: return
         alElegir = null
@@ -322,5 +348,6 @@ class MainActivity : Activity() {
     private companion object {
         const val CAMARA = 1
         const val GALERIA = 2
+        const val SEMANA = 7
     }
 }

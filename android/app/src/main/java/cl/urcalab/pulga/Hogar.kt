@@ -35,6 +35,10 @@ class Hogar(
     val hechos
         get() = de(Tipo.HECHO, ::Hecho)
             .sortedWith(compareByDescending<Hecho> { it.inicio }.thenByDescending { it.id })
+    /** Los de un solo día, sin ordenar toda la historia. */
+    fun hechosDe(fecha: String) =
+        registros.values.filter { it.tipo == Tipo.HECHO && !it.borrado && it.texto("fecha") == fecha }
+            .map(::Hecho).sortedWith(compareByDescending<Hecho> { it.inicio }.thenByDescending { it.id })
     val salud
         get() = de(Tipo.SALUD, ::Salud).sortedWith(
             compareByDescending<Salud> { it.fecha ?: it.proxima ?: "" }.thenByDescending { it.id })
@@ -58,6 +62,15 @@ class Hogar(
     val fotosSueltas get() = fotos.filter { registros[it.hecho]?.borrado == true }
 
     fun persona(id: String?) = this[id]?.takeIf { it.tipo == Tipo.PERSONA }?.let(::Persona)
+
+    /**
+     * JPEG chico en base64. El registro lo puede escribir cualquiera, pero solo vale la foto que dice
+     * ser de esa persona.
+     */
+    fun cara(p: Persona) =
+        this[p.idCara]?.takeIf { it.tipo == Tipo.CARA && it.texto("persona") == p.id }?.texto("jpg")
+
+    val fotoManada get() = this[FOTO_MANADA]?.takeIf { it.tipo == Tipo.MANADA }?.texto("jpg")
 
     /** Si ya entró a la manada con su teléfono. */
     fun estaDentro(p: Persona) = enlace?.dentro.orEmpty().contains(p.id)
@@ -95,8 +108,7 @@ class Hogar(
     fun fusionar(otros: List<Registro>, autor: String? = null, rol: Rol = Rol.DUENO): ResumenFusion {
         val resumen = ResumenFusion()
         fun permitido(r: Registro) =
-            rol.edita(r.tipo) || ((r.tipo == Tipo.HECHO || r.tipo == Tipo.FOTO_HECHO) &&
-                autor != null && r.texto("persona") == autor)
+            rol.edita(r.tipo) || (r.tipo in PROPIOS && autor != null && r.texto("persona") == autor)
         for (nuevo in otros) {
             val actual = registros[nuevo.id]
             if (actual != null && nuevo.marca <= actual.marca) continue
@@ -126,5 +138,11 @@ class Hogar(
     /** Si algo cambió mientras se subía, sigue pendiente. */
     fun subidos(lote: List<Registro>) {
         for (r in lote) if (registros[r.id]?.marca == r.marca) pendientes -= r.id
+    }
+
+    companion object {
+        const val FOTO_MANADA = "foto-manada"
+        /** Lo que cada quien puede escribir si es suyo, tenga el rol que tenga. */
+        private val PROPIOS = setOf(Tipo.HECHO, Tipo.FOTO_HECHO, Tipo.CARA)
     }
 }

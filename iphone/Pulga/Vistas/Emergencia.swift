@@ -1,17 +1,15 @@
 import SwiftUI
 
-struct BotonEmergencia: ToolbarContent {
+struct BotonEmergencia: View {
   @State private var abierta = false
 
-  var body: some ToolbarContent {
-    ToolbarItem(placement: .primaryAction) {
-      Button { abierta = true } label: {
-        Label("Emergencia", systemImage: "cross.case.fill").labelStyle(.titleAndIcon)
-          .font(.subheadline.weight(.bold)).foregroundStyle(.white)
-      }
-      .buttonStyle(.borderedProminent).tint(.rojo)
-      .sheet(isPresented: $abierta) { PantallaEmergencia() }
+  var body: some View {
+    Button { abierta = true } label: {
+      Label("Emergencia", systemImage: "cross.case.fill").labelStyle(.titleAndIcon)
+        .font(.subheadline.weight(.bold)).foregroundStyle(.white)
     }
+    .buttonStyle(.borderedProminent).tint(.rojo)
+    .sheet(isPresented: $abierta) { PantallaEmergencia() }
   }
 }
 

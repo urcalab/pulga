@@ -106,6 +106,21 @@ final class FusionTests: XCTestCase {
     XCTAssertFalse(casa.hechos.contains { $0.id == "h2" })
   }
 
+  func testCadaQuienPoneSuFotoYNoLaDeOtro() {
+    var casa = casa
+    let (leo, yo) = (casa.persona("leo")!, casa.persona("cami")!)
+    casa.poner(Tipo.cara, leo.idCara, ["persona": "leo", "jpg": "leo"])
+    var cami = casa
+    cami.poner(Tipo.cara, yo.idCara, ["persona": "cami", "jpg": "cami"], "C", t0.minutos(1))
+    cami.poner(Tipo.cara, leo.idCara, ["persona": "cami", "jpg": "otra"], "C", t0.minutos(1))
+    cami.poner(Tipo.manada, Hogar.idFotoManada, ["jpg": "todos"], "C", t0.minutos(1))
+    XCTAssertNil(cami.cara(leo))
+    XCTAssertEqual(casa.fusionar(cami.todos, autor: ("cami", .cuidador)).rechazados, 2)
+    XCTAssertEqual(casa.cara(yo), "cami")
+    XCTAssertEqual(casa.cara(leo), "leo")
+    XCTAssertNil(casa.fotoManada)
+  }
+
   func testLaVeterinariaEditaLaFichaPeroNoLaRutinaNiLaManada() {
     var casa = casa
     var vet = casa

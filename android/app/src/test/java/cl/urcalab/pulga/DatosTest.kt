@@ -69,6 +69,22 @@ class DatosTest {
 
     // Roles
 
+    @Test fun cadaQuienPoneSuFotoYNoLaDeOtro() {
+        val casa = casa()
+        val leo = casa.persona("leo")!!
+        val yo = casa.persona("cami")!!
+        casa.poner(Tipo.CARA, leo.idCara, datos("persona" to "leo", "jpg" to "leo"))
+        val cami = Hogar("hogar-0001", casa.todos)
+        cami.poner(Tipo.CARA, yo.idCara, datos("persona" to "cami", "jpg" to "cami"), "C", hora(8, 1))
+        cami.poner(Tipo.CARA, leo.idCara, datos("persona" to "cami", "jpg" to "otra"), "C", hora(8, 1))
+        cami.poner(Tipo.MANADA, Hogar.FOTO_MANADA, datos("jpg" to "todos"), "C", hora(8, 1))
+        assertNull(cami.cara(leo))
+        assertEquals(2, casa.fusionar(cami.todos, "cami", Rol.CUIDADOR).rechazados)
+        assertEquals("cami", casa.cara(yo))
+        assertEquals("leo", casa.cara(leo))
+        assertNull(casa.fotoManada)
+    }
+
     private fun casa() = Hogar("hogar-0001").apply {
         poner(Tipo.MASCOTA, "m", datos("nombre" to "Luna", "alergias" to "Pollo"))
         poner(Tipo.PERSONA, "leo", datos("nombre" to "Leo", "rol" to "dueno"))
@@ -204,9 +220,65 @@ class DatosTest {
         val hecho = datos("clase" to "comida", "rutina" to "Desayuno", "fecha" to "2026-12-28")
         h.poner(Tipo.HECHO, "x", hecho)
         assertEquals(EstadoTarea.HECHO, estado(hora(8, 31)))
-        h.poner(Tipo.HECHO, "y", hecho)
-        assertTrue(h.tareas(hora(9).dia(), hora(9))[0].repetida)
         assertEquals(hora(8, dia = 29), h.proxima(hora(9))?.cuando)
+    }
+
+    private fun marcar(h: Hogar, rutina: String, clase: String, cuando: Long) = h.poner(
+        Tipo.HECHO, "$rutina-$cuando", datos(
+            "clase" to clase, "rutina" to rutina, "fecha" to "${cuando.dia()}", "inicio" to cuando, "persona" to "leo"))
+
+    @Test fun laMismaComidaDosVecesSeNota() {
+        val h = casa()
+        fun veces() = h.feed(hora(20), 1).dias[0].publicaciones.map { it.veces }
+        marcar(h, "Desayuno", "comida", hora(8))
+        assertEquals(listOf(1), veces())
+        // Lo avisa la última, que es la que está de más.
+        marcar(h, "Desayuno", "comida", hora(8, 40))
+        assertEquals(listOf(2, 1), veces())
+        // Dos paseos son dos paseos.
+        marcar(h, "Paseo", "paseo", hora(18))
+        marcar(h, "Paseo", "paseo", hora(19))
+        assertEquals(listOf(1, 1, 2, 1), veces())
+    }
+
+    @Test fun loHechoVaPorDiaYLoUltimoPrimero() {
+        val h = casa()
+        rutina(h, "Desayuno", "comida", "08:00")
+        marcar(h, "Desayuno", "comida", hora(8))
+        marcar(h, "Paseo", "paseo", hora(19))
+        marcar(h, "Desayuno", "comida", hora(8, dia = 26))
+        for (d in listOf("2026-11-02", "2026-11-01")) marcar(
+            h, "Desayuno", "comida", java.time.LocalDate.parse(d).atTime(8, 0).atZone(java.time.ZoneId.systemDefault())
+                .toInstant().toEpochMilli())
+        h.poner(Tipo.FOTO_HECHO, "foto-0001", datos("hecho" to "Paseo-${hora(19)}", "persona" to "leo"))
+
+        val feed = h.feed(hora(20), 9)
+        assertEquals(
+            listOf("12-28", "12-27", "12-26", "12-25", "12-24", "12-23", "12-22", "12-21", "11-02"),
+            feed.dias.map { "${it.dia}".drop(5) })
+        assertEquals(listOf("Paseo", "Desayuno"), feed.dias[0].publicaciones.map { it.hecho.rutina })
+        assertEquals(listOf(listOf("foto-0001"), emptyList()), feed.dias[0].publicaciones.map { it.fotos })
+        // Lo pendiente de hoy va arriba, y lo de hace más de una semana ya no se reclama.
+        assertEquals(listOf(0, 1, 0), feed.dias.take(3).map { it.sinMarcar.size })
+        assertEquals("Desayuno", feed.dias[1].sinMarcar[0].rutina.id)
+        assertEquals(0, feed.dias[8].sinMarcar.size)
+        assertTrue(feed.hayMas)
+        assertFalse(h.feed(hora(20), 10).hayMas)
+        assertEquals(10, h.feed(hora(20), 10).dias.size)
+    }
+
+    @Test fun salirAPasearCumpleElPaseoMasCercano() {
+        val h = casa()
+        rutina(h, "Manana", "paseo", "08:30")
+        rutina(h, "Tarde", "paseo", "18:00")
+        rutina(h, "Desayuno", "comida", "09:00")
+        fun toca(ahora: Long) = h.paseoQueToca(ahora)?.id
+        assertEquals("Manana", toca(hora(7)))
+        assertEquals("Manana", toca(hora(10, 30)))
+        assertNull(toca(hora(14)))
+        assertEquals("Tarde", toca(hora(17, 5)))
+        marcar(h, "Manana", "paseo", hora(8))
+        assertNull(toca(hora(9)))
     }
 
     @Test fun cadaRutinaCorreSoloSusDiasYDesdeQueExiste() {

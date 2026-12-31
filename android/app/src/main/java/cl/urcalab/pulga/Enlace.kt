@@ -34,18 +34,21 @@ class Enlace(
     var dentro: List<String> = emptyList(),
 ) {
     fun json(): JSONObject = datos(
-        "version" to 2, "token" to token, "clave" to clave, "creada" to creada, "hasta" to hasta,
+        "version" to VERSION, "token" to token, "clave" to clave, "creada" to creada, "hasta" to hasta,
         "porSacar" to JSONArray(porSacar), "fuera" to fuera,
         "push" to push, "fotosPorBorrar" to JSONArray(fotosPorBorrar),
         "porRol" to JSONObject(porRol), "dentro" to JSONArray(dentro))
 
     companion object {
+        /** Sube al agregar un tipo de registro que un cuidador puede escribir. */
+        private const val VERSION = 3
+
         fun leer(j: JSONObject?) = j?.let {
             Enlace(
                 it.getString("token"), it.getString("clave"), it.optBoolean("creada"),
-                // La versión anterior no entendía las fotos de paseos y dejó pasar las que subió un
-                // cuidador: se vuelve a recibir todo una vez.
-                if (it.optInt("version") == 2) it.optLong("hasta") else 0,
+                // Las versiones anteriores no entendían las fotos de lo que se hace ni las de las
+                // personas, y dejaron pasar las que subió un cuidador: se vuelve a recibir todo una vez.
+                if (it.optInt("version") == VERSION) it.optLong("hasta") else 0,
                 it.optJSONArray("porSacar").textos(), it.optBoolean("fuera"),
                 it.opt("push") as? String, it.optJSONArray("fotosPorBorrar").textos(),
                 it.optJSONObject("porRol")?.let { r -> r.keys().asSequence().associateWith(r::getString) } ?: emptyMap(),

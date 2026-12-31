@@ -94,6 +94,10 @@ struct Persona: Vista {
   var telefono: String? { r.texto("telefono") }
   var rol: Rol { Rol(r.texto("rol")) }
   var color: Int { r.entero("color") ?? 0 }
+
+  /// Derivado, para que dos teléfonos no le guarden dos fotos.
+  var idCara: String { "cara-\(id)" }
+  static let ladoCara: CGFloat = 384
 }
 
 struct Rutina: Vista {

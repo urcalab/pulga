@@ -17,6 +17,9 @@ object Tipo {
     /** Partió siendo solo de paseos. */
     const val FOTO_HECHO = "foto-paseo"
     const val QUITADA = "quitada"
+    /** La foto de una persona. Aparte de su registro, que solo cambian los dueños. */
+    const val CARA = "foto-persona"
+    const val MANADA = "foto-manada"
     const val FICHA = "ficha"
 }
 

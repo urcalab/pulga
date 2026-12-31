@@ -26,8 +26,8 @@ después del `#`, así que el navegador nunca la manda al servidor.
 | Rol | Ve | Cambia |
 | --- | --- | --- |
 | Dueño/a | Todo | Todo, e invita |
-| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace y le suma fotos |
-| Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios |
+| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace, le suma fotos y pone la suya |
+| Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios, y pone su foto |
 
 Cada persona usa un solo teléfono: al entrar con otro, el anterior se desconecta. Se puede invitar
 varias veces a la misma persona y sirven todos los enlaces, hasta que entra con uno. Cada `sync`
@@ -38,11 +38,20 @@ la ficha de la persona y en el servidor, que marca con él lo que cada quien esc
 teléfono avisa primero al servidor (`POST /miembros/<persona>`) y después manda la ficha.
 Al irse la última persona se borra todo lo del servidor.
 
+## El inicio
+
+Arriba va lo que falta hoy y debajo lo que ya se hizo, por día y lo último primero. Aparecen siete días
+más cada vez que se llega al final. Lo que quedó sin marcar se ofrece hasta siete días después. Si la
+misma comida o remedio se marcó más de una vez, lo dice la última.
+
+El círculo marca una tarea de una vez, salvo en un paseo: ahí lo empieza. «Salir a pasear» cumple el
+paseo más cercano de hoy que siga sin marcar, hasta dos horas antes o después; si no hay, queda
+aparte de la rutina.
+
 ## Corregir lo marcado
 
-Tocar una fila del día abre sus datos: la hora, la nota, las fotos y, en un paseo, los minutos, el
-pipí y el popó. Si aún no está marcada, sirve para marcarla con esos datos; el círculo la marca de
-una vez. Cada quien corrige lo suyo y un dueño, lo de todos y también quién lo hizo. Se guarda el
+Tocar algo abre sus datos: la hora, la nota, las fotos y, en un paseo, los minutos, el pipí y el popó.
+Si aún no está marcado, sirve para marcarlo con esos datos, como un paseo que ya se dio. Cada quien corrige lo suyo y un dueño, lo de todos y también quién lo hizo. Se guarda el
 mismo `hecho` con su id, y solo si algo cambió.
 
 ## Lo que hoy no va
@@ -64,6 +73,17 @@ sistema y se vuelve a bajar si hace falta. Sin manada, las fotos no salen del te
 
 La borra quien la sacó o un dueño. El servidor la saca de R2 un minuto después, con una alarma
 que reintenta si falla.
+
+Las de perfil son chicas y van dentro de un registro cifrado, como el resto de los datos:
+
+| Foto | Registro | Quién la pone |
+| --- | --- | --- |
+| La mascota | `mascota`, en `foto` | Dueños y veterinaria |
+| La manada | `foto-manada`, siempre con ese id | Dueños |
+| Cada persona | `foto-persona` (`persona` y `jpg`), con id `cara-<persona>` | Ella misma o un dueño |
+
+Al agregar un tipo de registro que un cuidador puede escribir, sube la versión de `Enlace` en las dos
+apps: así un teléfono que lo rechazó por no conocerlo recibe todo de nuevo.
 
 ## La ficha sin nombres
 

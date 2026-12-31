@@ -141,7 +141,10 @@ class Pulga(
     fun borrar(id: String) {
         val h = hogar ?: return
         val e = h.enlace
-        if (e != null && h.persona(id) != null) e.porSacar += id
+        h.persona(id)?.let { p ->
+            if (e != null) e.porSacar += id
+            h.borrar(p.idCara, ajustes.equipo, ahora())
+        }
         // Un cuidador no puede borrar la foto que otro sumó a su paseo; lo hará un dueño.
         h.fotosDe(id).filter(::puedeBorrar).forEach { quitar(it, h) }
         h.fotos.find { it.id == id }?.let { quitar(it, h) } ?: h.borrar(id, ajustes.equipo, ahora())
@@ -206,6 +209,15 @@ class Pulga(
 
     // Fotos
 
+    /** Cada quien la suya; los dueños, la de todos. Sin foto, la quita. */
+    fun ponerFoto(jpg: String?, p: Persona) = poner(jpg, Tipo.CARA, p.idCara, datos("persona" to p.id))
+
+    fun ponerFotoManada(jpg: String?) = poner(jpg, Tipo.MANADA, Hogar.FOTO_MANADA, JSONObject())
+
+    private fun poner(jpg: String?, tipo: String, id: String, datos: JSONObject) {
+        if (jpg == null) borrar(id) else guardar(tipo, datos.put("jpg", jpg), id)
+    }
+
     fun puedeBorrar(f: FotoHecho) = puedo(Tipo.FOTO_HECHO) || (f.persona != null && f.persona == yo?.id)
 
     /** Suma fotos a algo que ya se marcó. */
@@ -265,11 +277,12 @@ class Pulga(
 
     val paseo get() = ajustes.paseo?.takeIf { it.hogar == hogar?.id }
 
+    /** Si no se dice cuál es, cuenta como el que tocaba a esta hora. */
     fun empezarPaseo(rutina: Rutina? = null) {
         val h = hogar ?: return
         if (ajustes.paseo != null) return
         val inicio = ahora()
-        ajustes.paseo = PaseoEnCurso(h.id, inicio, rutina?.id)
+        ajustes.paseo = PaseoEnCurso(h.id, inicio, (rutina ?: h.paseoQueToca(inicio))?.id)
         guardarAjustes()
         servicios.paseoEmpezo(h.mascota?.nombre ?: "Tu mascota", inicio)
     }

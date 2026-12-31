@@ -54,7 +54,9 @@ class Telefono(private val app: App) : Servicios {
     private val fondo = Executors.newSingleThreadExecutor()
     /** Aparte, para que ver una foto no espere a que termine de subir otra. */
     private val fotos = Executors.newFixedThreadPool(2)
-    private val miniaturas = LruCache<String, Bitmap>(40)
+    private val miniaturas = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
+        override fun sizeOf(clave: String, b: Bitmap) = b.byteCount
+    }
     private val avisos = app.getSystemService(NotificationManager::class.java)
     private val alarmas = app.getSystemService(AlarmManager::class.java)
     private val marcas = app.getSharedPreferences("avisos", Context.MODE_PRIVATE)
@@ -93,16 +95,22 @@ class Telefono(private val app: App) : Servicios {
         principal.post { listo(r, problema) }
     }
 
-    /** Una miniatura ya vista sale de inmediato, para que no parpadee al redibujar la pantalla. */
-    fun miniatura(id: String): Bitmap? = miniaturas[id]
+    private fun leer(id: String): Bitmap? =
+        runCatching { app.pulga.foto(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull()
 
-    fun foto(id: String, lado: Int?, listo: (Bitmap?) -> Unit) = fotos.execute {
-        val b = runCatching {
-            app.pulga.foto(id)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                ?.let { if (lado == null) it else ThumbnailUtils.extractThumbnail(it, lado, lado) }
-        }.getOrNull()
+    /** Completa. */
+    fun foto(id: String, listo: (Bitmap?) -> Unit) = fotos.execute {
+        val b = leer(id)
+        principal.post { listo(b) }
+    }
+
+    /** Una miniatura ya vista sale de inmediato, para que no parpadee al redibujar la pantalla. */
+    fun miniatura(id: String, ancho: Int, alto: Int): Bitmap? = miniaturas["$id $ancho $alto"]
+
+    fun miniatura(id: String, ancho: Int, alto: Int, listo: (Bitmap?) -> Unit) = fotos.execute {
+        val b = leer(id)?.let { ThumbnailUtils.extractThumbnail(it, ancho, alto) }
         principal.post {
-            if (b != null && lado != null) miniaturas.put(id, b)
+            if (b != null) miniaturas.put("$id $ancho $alto", b)
             listo(b)
         }
     }

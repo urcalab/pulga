@@ -76,6 +76,9 @@ enum Tipo {
   /// Partió siendo solo de paseos.
   static let fotoHecho = "foto-paseo"
   static let quitada = "quitada"
+  /// La foto de una persona. Aparte de su registro, que solo cambian los dueños.
+  static let cara = "foto-persona"
+  static let manada = "foto-manada"
   static let ficha = "ficha"
 }
 

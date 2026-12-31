@@ -59,10 +59,10 @@ func leerKilos(_ texto: String) -> Double? {
 }
 
 extension Hogar {
-  func detalle(_ h: Hecho) -> String {
+  func detalle(_ h: Hecho, conNota: Bool = true) -> String {
     [
       h.inicio.hora, persona(h.persona)?.nombre ?? "Alguien", h.duracion.map(duracionTexto),
-      h.pipi ? "pipí" : nil, h.popo ? "popó" : nil, h.nota,
+      h.pipi ? "pipí" : nil, h.popo ? "popó" : nil, conNota ? h.nota : nil,
     ].compactMap { $0 }.joined(separator: " · ")
   }
 

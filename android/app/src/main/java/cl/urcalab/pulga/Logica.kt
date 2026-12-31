@@ -32,14 +32,36 @@ class Tarea(
     val yaPaso: Boolean,
 ) {
     val falta get() = estado != EstadoTarea.HECHO && !yaPaso
-    /** Dos personas marcaron la misma comida: probablemente comió dos veces. */
-    val repetida get() = rutina.clase != Clase.PASEO && hechos.size > 1
+}
+
+/** Algo que se hizo, como se muestra en el inicio. */
+class Publicacion(
+    val hecho: Hecho, val fotos: List<String>,
+    /**
+     * Cuántas veces se marcó ese día la misma comida o remedio: puede que haya sido doble. Va solo en
+     * la última; en las demás es uno.
+     */
+    val veces: Int,
+)
+
+/** Lo que se hizo, por día y lo último primero. */
+class Feed(val dias: List<Dia>, val hayMas: Boolean) {
+    class Dia(
+        val dia: LocalDate, val publicaciones: List<Publicacion>,
+        /** Lo que quedó pendiente, en los días que ya pasaron. */
+        val sinMarcar: List<Tarea>,
+    )
+
+    companion object {
+        /** Hasta cuántos días atrás se ofrece marcar lo que quedó pendiente. */
+        const val ATRASO = 7
+    }
 }
 
 class Reparto(var comidas: Int = 0, var paseos: Int = 0, var caminado: Long = 0)
 
-fun Hogar.tareas(dia: LocalDate, ahora: Long): List<Tarea> {
-    val porRutina = hechos.filter { it.fecha == dia.toString() }.groupBy { it.rutina }
+fun Hogar.tareas(dia: LocalDate, ahora: Long, delDia: List<Hecho> = hechosDe("$dia")): List<Tarea> {
+    val porRutina = delDia.groupBy { it.rutina }
     val fuera = quitadas.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
     return rutinas.mapNotNull { r ->
         // Si igual se hizo, manda lo hecho.
@@ -62,13 +84,43 @@ fun Hogar.tareas(dia: LocalDate, ahora: Long): List<Tarea> {
 fun Hogar.quitadas(dia: LocalDate): List<Rutina> {
     val fuera = quitadas.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
     if (fuera.isEmpty()) return emptyList()
-    val hechas = hechos.filter { it.fecha == dia.toString() }.map { it.rutina }.toSet()
+    val hechas = hechosDe("$dia").map { it.rutina }.toSet()
     return rutinas.filter { it.id in fuera && it.id !in hechas }
 }
 
-/** Lo que se hizo ese día sin ser parte de la rutina. */
-fun Hogar.extras(dia: LocalDate) =
-    hechos.filter { it.fecha == dia.toString() && this[it.rutina] == null }
+/** Los últimos [dias] en que hay algo que mostrar. */
+fun Hogar.feed(ahora: Long, dias: Int): Feed {
+    val porDia = hechos.groupBy { it.fecha }
+    val porHecho = fotos.groupBy({ it.hecho }, { it.id })
+    val hoy = ahora.dia()
+    val recientes = (1L..Feed.ATRASO).map { hoy.minusDays(it).toString() }.toSet()
+    val salida = ArrayList<Feed.Dia>()
+    for (fecha in (recientes + porDia.keys).sortedDescending()) {
+        val dia = leerDia(fecha) ?: continue
+        val delDia = porDia[fecha].orEmpty()
+        val sinMarcar =
+            if (fecha in recientes) tareas(dia, ahora, delDia).filter { it.estado != EstadoTarea.HECHO }
+            else emptyList()
+        if (delDia.isEmpty() && sinMarcar.isEmpty()) continue
+        if (salida.size == dias) return Feed(salida, hayMas = true)
+        val veces = delDia.filter { it.clase != Clase.PASEO && it.rutina != null }
+            .groupingBy { it.rutina }.eachCount().toMutableMap()
+        salida += Feed.Dia(dia, delDia.map { h ->
+            val n = if (h.clase == Clase.PASEO) null else veces.remove(h.rutina)
+            Publicacion(h, porHecho[h.id].orEmpty(), n ?: 1)
+        }, sinMarcar)
+    }
+    return Feed(salida, hayMas = false)
+}
+
+/**
+ * El paseo que se cumple al salir a esta hora: el más cercano de hoy que siga sin marcar, hasta dos
+ * horas antes o después.
+ */
+fun Hogar.paseoQueToca(ahora: Long): Rutina? = tareas(ahora.dia(), ahora)
+    .filter { it.rutina.clase == Clase.PASEO && it.estado != EstadoTarea.HECHO }
+    .filter { kotlin.math.abs(it.cuando - ahora) <= 120 * MINUTO }
+    .minByOrNull { kotlin.math.abs(it.cuando - ahora) }?.rutina
 
 /** Lo próximo por hacer, mirando hoy y mañana. */
 fun Hogar.proxima(ahora: Long): Tarea? =
@@ -221,9 +273,9 @@ fun kilos(kg: Double) = "${numero(kg)}\u00a0kg"
 fun leerKilos(texto: String): Double? =
     texto.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 200 }
 
-fun Hogar.detalle(h: Hecho) = listOfNotNull(
+fun Hogar.detalle(h: Hecho, conNota: Boolean = true) = listOfNotNull(
     h.inicio.hora(), persona(h.persona)?.nombre ?: "Alguien", h.duracion?.let(::duracionTexto),
-    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, h.nota,
+    if (h.pipi) "pipí" else null, if (h.popo) "popó" else null, h.nota.takeIf { conNota },
 ).joinToString(" · ")
 
 fun Hogar.cuantasFotos(h: Hecho): String? {

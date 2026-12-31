@@ -147,7 +147,10 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   func borrar(_ id: String) {
     cambiarHogar { h in
-      if h.enlace != nil, h.persona(id) != nil { h.enlace?.porSacar.append(id) }
+      if let p = h.persona(id) {
+        h.enlace?.porSacar.append(id)
+        h.borrar(p.idCara, equipo: ajustes.equipo, ahora: ahora())
+      }
       // Un cuidador no puede borrar la foto que otro sumó a su paseo; lo hará un dueño.
       for f in h.fotos(de: id) where puedeBorrar(f) { quitar(f, de: &h) }
       if let f = h.fotos.first(where: { $0.id == id }) {
@@ -221,6 +224,21 @@ enum Conexion { case alDia, sinConexion, lleno }
 
   // MARK: Fotos
 
+  /// Cada quien la suya; los dueños, la de todos. Sin foto, la quita.
+  func ponerFoto(_ jpg: String?, a p: Persona) {
+    poner(jpg, Tipo.cara, p.idCara, ["persona": .texto(p.id)])
+  }
+
+  func ponerFotoManada(_ jpg: String?) { poner(jpg, Tipo.manada, Hogar.idFotoManada) }
+
+  private func poner(_ jpg: String?, _ tipo: String, _ id: String, _ datos: Datos = [:]) {
+    if let jpg {
+      guardar(tipo, datos.merging(["jpg": .texto(jpg)]) { $1 }, id: id)
+    } else {
+      borrar(id)
+    }
+  }
+
   func puedeBorrar(_ f: FotoHecho) -> Bool { puedo(Tipo.fotoHecho) || f.persona == yo?.id }
 
   /// Suma fotos a algo que ya se marcó.
@@ -283,9 +301,11 @@ enum Conexion { case alDia, sinConexion, lleno }
     ajustes.paseo.flatMap { $0.hogar == hogar?.id ? $0 : nil }
   }
 
+  /// Si no se dice cuál es, cuenta como el que tocaba a esta hora.
   func empezarPaseo(_ rutina: Rutina? = nil) {
     guard ajustes.paseo == nil, let h = hogar else { return }
     let inicio = ahora()
+    let rutina = rutina ?? h.paseoQueToca(ahora: inicio)
     cambiarAjustes { $0.paseo = PaseoEnCurso(hogar: h.id, inicio: inicio, rutina: rutina?.id) }
     servicios.paseoEmpezo(h.mascota?.nombre ?? "Tu mascota", inicio)
   }

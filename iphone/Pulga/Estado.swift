@@ -25,6 +25,8 @@ enum Conexion { case alDia, sinConexion, lleno }
   private(set) var vuelta = 0
   /// El servidor no acepta más fotos de paseos. Las nuevas quedan en este teléfono.
   private(set) var fotosLlenas = false
+  /// Lo mismo con los videos, que tienen su propio espacio.
+  private(set) var videosLlenos = false
   /// Se muestra si el teléfono no pudo guardar, por ejemplo por falta de espacio.
   var falla: String?
 
@@ -36,6 +38,7 @@ enum Conexion { case alDia, sinConexion, lleno }
   private let red: Red
   @ObservationIgnored private var sincronizando: Task<Void, Never>?
   @ObservationIgnored private var espera: Task<Void, Never>?
+  @ObservationIgnored private var subiendo: Task<Void, Never>?
   /// Para que reintentar una invitación con mala señal no la dé por usada.
   @ObservationIgnored private var tokens: [String: String] = [:]
 
@@ -170,7 +173,7 @@ enum Conexion { case alDia, sinConexion, lleno }
       persona: yo?.id)
   }
 
-  func marcar(_ t: Tarea, _ d: Detalles? = nil, fotos: [Data] = []) {
+  func marcar(_ t: Tarea, _ d: Detalles? = nil, fotos: [Captura] = []) {
     guard let h = hogar else { return }
     hacer(
       t.rutina.titulo, t.rutina.id, d ?? detalles(t),
@@ -203,7 +206,7 @@ enum Conexion { case alDia, sinConexion, lleno }
   func puedeDeshacer(_ h: Hecho) -> Bool { puedo(Tipo.hecho) || h.persona == yo?.id }
 
   /// Algo que no es parte de la rutina.
-  func anotar(_ clase: Clase, nota: String?, fotos: [Data]) {
+  func anotar(_ clase: Clase, nota: String?, fotos: [Captura]) {
     guard let h = hogar else { return }
     hacer(
       tituloExtra(clase), nil,
@@ -242,16 +245,16 @@ enum Conexion { case alDia, sinConexion, lleno }
   func puedeBorrar(_ f: FotoHecho) -> Bool { puedo(Tipo.fotoHecho) || f.persona == yo?.id }
 
   /// Suma fotos a algo que ya se marcó.
-  func agregarFotos(_ jpgs: [Data], a hecho: Hecho) {
+  func agregarFotos(_ nuevas: [Captura], a hecho: Hecho) {
     guard let h = hogar else { return }
     let caben = max(0, FotoHecho.maximas - h.fotos(de: hecho.id).count)
-    for id in guardarFotos(jpgs.prefix(caben), en: h.id) { anotarFoto(id, de: hecho.id) }
+    for id in guardarFotos(nuevas.prefix(caben), en: h.id) { anotarFoto(id, de: hecho.id) }
   }
 
   /// Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app.
-  func agregarFotos(_ jpgs: [Data]) {
+  func agregarFotos(_ nuevas: [Captura]) {
     guard let p = paseo else { return }
-    let ids = guardarFotos(jpgs.prefix(max(0, FotoHecho.maximas - p.fotos.count)), en: p.hogar)
+    let ids = guardarFotos(nuevas.prefix(max(0, FotoHecho.maximas - p.fotos.count)), en: p.hogar)
     cambiarAjustes { $0.paseo?.fotos += ids }
   }
 
@@ -261,10 +264,15 @@ enum Conexion { case alDia, sinConexion, lleno }
     almacen.borrarFoto(id, de: p.hogar)
   }
 
-  private func guardarFotos(_ jpgs: some Sequence<Data>, en hogar: String) -> [String] {
-    jpgs.compactMap { jpg in
+  private func guardarFotos(_ nuevas: some Sequence<Captura>, en hogar: String) -> [String] {
+    nuevas.compactMap { c in
       let id = UUID().uuidString.lowercased()
-      return intentar { try almacen.guardarFoto(jpg, id, de: hogar) } ? id : nil
+      let guardada = intentar {
+        if let v = c.video { try almacen.guardarVideo(v, id, de: hogar) }
+        try almacen.guardarFoto(c.jpg, id, de: hogar)
+      }
+      if !guardada { almacen.borrarFoto(id, de: hogar) }
+      return guardada ? id : nil
     }
   }
 
@@ -272,7 +280,16 @@ enum Conexion { case alDia, sinConexion, lleno }
     let forma = hogar.flatMap { almacen.foto(id, de: $0.id) }.flatMap { proporcionDe($0) }
     guardar(
       Tipo.fotoHecho,
-      ["hecho": .texto(hecho), "persona": Valor(yo?.id), "proporcion": forma.map(Valor.decimal) ?? .nulo], id: id)
+      [
+        "hecho": .texto(hecho), "persona": Valor(yo?.id), "proporcion": forma.map(Valor.decimal) ?? .nulo,
+        "video": esVideo(id) ? .logico(true) : .nulo,
+      ], id: id)
+  }
+
+  /// Las del paseo en curso todavía no tienen registro.
+  func esVideo(_ id: String) -> Bool {
+    guard let h = hogar else { return false }
+    return h[id].map { FotoHecho(r: $0).esVideo } ?? (almacen.video(id, de: h.id) != nil)
   }
 
   /// Cambia qué parte se ve. La imagen no se toca ni se vuelve a subir.
@@ -293,6 +310,8 @@ enum Conexion { case alDia, sinConexion, lleno }
     // Aunque no haya alcanzado a subir: puede ir en camino.
     h.enlace?.fotosPorBorrar.append(f.id)
     almacen.borrarFoto(f.id, de: h.id)
+    // Puede que ahora sí quepan los que esperaban.
+    if f.esVideo { videosLlenos = false }
   }
 
   /// La imagen, de este teléfono o del servidor. Nil si no hay señal o si quien la
@@ -309,6 +328,27 @@ enum Conexion { case alDia, sinConexion, lleno }
       try? almacen.guardarFoto(jpg, id, de: h.id, subida: true)
     }
     return jpg
+  }
+
+  /// El archivo del video, de este teléfono o del servidor. Nil por lo mismo que `foto`.
+  func video(_ id: String) async -> URL? {
+    guard let h = hogar else { return nil }
+    if let ya = almacen.video(id, de: h.id) { return ya }
+    guard let e = h.enlace, e.creada, let cifrado = Cifrado(clave: e.clave, hogar: h.id),
+      let bajado = try? await red.bajarArchivo(
+        "manadas/\(h.id)/fotos/\(FotoHecho.delVideo(id))", token: e.token)
+    else { return nil }
+    let abierto = Self.temporal()
+    defer { [bajado, abierto].forEach { try? FileManager.default.removeItem(at: $0) } }
+    let bien = await Task.detached { (try? cifrado.abrirVideo(bajado, en: abierto, id: id)) != nil }.value
+    // Si lo borraron mientras bajaba, no se guarda.
+    guard bien, hogares.first(where: { $0.id == h.id })?[id] != nil else { return nil }
+    try? almacen.guardarVideo(abierto, id, de: h.id, subido: true)
+    return almacen.video(id, de: h.id)
+  }
+
+  private static func temporal() -> URL {
+    FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
   }
 
   // MARK: Paseo
@@ -377,6 +417,50 @@ enum Conexion { case alDia, sinConexion, lleno }
     }
     sincronizando = t
     await t.value
+    Task { await subirVideos() }
+  }
+
+  /// Aparte de lo demás: un video tarda, y mientras tanto lo que se marca tiene que llegar igual.
+  func subirVideos() async {
+    if let t = subiendo { return await t.value }
+    let t = Task {
+      for id in hogares.map(\.id) {
+        while let video = videoPorSubir(id), await subirVideo(video, de: id) {}
+      }
+      subiendo = nil
+    }
+    subiendo = t
+    await t.value
+  }
+
+  private func videoPorSubir(_ id: String) -> String? {
+    guard !videosLlenos, let h = hogares.first(where: { $0.id == id }), let e = h.enlace, e.creada, !e.fuera
+    else { return nil }
+    // Los del paseo en curso esperan a que termine.
+    return almacen.videosSinSubir(id).first { h[$0] != nil }
+  }
+
+  /// Falso si hay que dejarlo para la próxima vuelta.
+  private func subirVideo(_ video: String, de id: String) async -> Bool {
+    guard let e = hogares.first(where: { $0.id == id })?.enlace, let cifrado = Cifrado(clave: e.clave, hogar: id),
+      let abierto = almacen.video(video, de: id)
+    else { return false }
+    let cerrado = Self.temporal()
+    defer { try? FileManager.default.removeItem(at: cerrado) }
+    guard await Task.detached(operation: { (try? cifrado.cerrarVideo(abierto, en: cerrado, id: video)) != nil }).value,
+      let r = try? await red.subir(
+        "manadas/\(id)/fotos/\(FotoHecho.delVideo(video))", token: e.token, archivo: cerrado)
+    else { return false }
+    if r.estado == 413 { videosLlenos = true }
+    guard r.estado == 200 else { return false }
+    if hogares.first(where: { $0.id == id })?[video] != nil {
+      try? almacen.guardarVideo(abierto, video, de: id, subido: true)
+    } else {
+      // La quitaron mientras subía, quizás desde otro teléfono: que no quede en el servidor.
+      cambiar(id) { $0.enlace?.fotosPorBorrar.append(video) }
+      sincronizarPronto()
+    }
+    return true
   }
 
   private func sincronizar(_ id: String) async throws {

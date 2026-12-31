@@ -1,5 +1,8 @@
 package cl.urcalab.pulga
 
+import java.io.DataInputStream
+import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
@@ -64,6 +67,9 @@ object Secreto {
             .encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
 }
 
+/** Lo que pesa cada trozo de un video antes de cifrarlo. */
+private const val TROZO = 1 shl 20
+
 /**
  * AES-256-GCM. El hogar y el id van autenticados: el servidor no puede hacer pasar un registro por
  * otro. El iPhone hace lo mismo; ver ejemplos/cifrado.json.
@@ -89,6 +95,32 @@ class Cifrado(clave: String, private val hogar: String) {
     fun cerrarFoto(jpg: ByteArray, id: String) = cerrar(jpg, "$id.jpg")
     fun abrirFoto(contenido: ByteArray, id: String): ByteArray? =
         try { abrir(contenido, "$id.jpg") } catch (_: Exception) { null }
+
+    /**
+     * Un video no cabe entero en la memoria: va por trozos, cada uno con su número y cuántos son, para
+     * que no se puedan cortar ni cambiar de orden.
+     */
+    fun cerrarVideo(de: File, en: File, id: String) =
+        porTrozos(de, en, TROZO) { b, i, n -> cerrar(b, "$id.mp4/$i/$n") }
+
+    /** Falla si viene cambiado o incompleto. */
+    fun abrirVideo(de: File, en: File, id: String) =
+        porTrozos(de, en, TROZO + 28) { b, i, n -> abrir(b, "$id.mp4/$i/$n") }
+
+    private fun porTrozos(de: File, en: File, lado: Int, cambiar: (ByteArray, Long, Long) -> ByteArray) {
+        val largo = de.length()
+        if (largo == 0L) throw IOException("vacío")
+        val trozos = (largo + lado - 1) / lado
+        DataInputStream(de.inputStream()).use { entrada ->
+            en.outputStream().use { salida ->
+                for (i in 0 until trozos) {
+                    val b = ByteArray(minOf(lado.toLong(), largo - i * lado).toInt())
+                    entrada.readFully(b)
+                    salida.write(cambiar(b, i, trozos))
+                }
+            }
+        }
+    }
 
     fun cerrar(r: Registro): String =
         Base64.getEncoder().encodeToString(cerrar(r.json().toString().toByteArray(), r.id))

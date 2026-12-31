@@ -1,6 +1,8 @@
 package cl.urcalab.pulga
 
+import java.io.File
 import java.io.IOException
+import java.security.GeneralSecurityException
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +41,9 @@ class Pulga(
     /** El servidor no acepta más fotos de paseos. Las nuevas quedan en este teléfono. */
     var fotosLlenas = false
         private set
+    /** Lo mismo con los videos, que tienen su propio espacio. */
+    var videosLlenos = false
+        private set
     /** Se muestra si el teléfono no pudo guardar, por ejemplo por falta de espacio. */
     var falla: String? = null
 
@@ -46,6 +51,7 @@ class Pulga(
     @Volatile var destino: String? = null
 
     private val candado = Any()
+    private val candadoVideos = Any()
     /** Para que reintentar una invitación con mala señal no la dé por usada. */
     private val tokens = HashMap<String, String>()
 
@@ -158,7 +164,7 @@ class Pulga(
     fun detalles(t: Tarea) = Detalles(
         t.rutina.clase, if (t.cuando.dia() == ahora().dia()) ahora() else t.cuando, persona = yo?.id)
 
-    fun marcar(t: Tarea, d: Detalles = detalles(t), fotos: List<ByteArray> = emptyList()) {
+    fun marcar(t: Tarea, d: Detalles = detalles(t), fotos: List<Captura> = emptyList()) {
         val h = hogar ?: return
         hacer(t.rutina.titulo, t.rutina.id, d, guardarFotos(fotos.take(FotoHecho.MAXIMAS), h.id))
     }
@@ -190,7 +196,7 @@ class Pulga(
     fun puedeDeshacer(h: Hecho) = puedo(Tipo.HECHO) || (h.persona != null && h.persona == yo?.id)
 
     /** Algo que no es parte de la rutina. */
-    fun anotar(clase: Clase, nota: String?, fotos: List<ByteArray>) {
+    fun anotar(clase: Clase, nota: String?, fotos: List<Captura>) {
         val h = hogar ?: return
         hacer(
             tituloExtra(clase), null, Detalles(clase, ahora(), persona = yo?.id, nota = nota ?: ""),
@@ -220,18 +226,18 @@ class Pulga(
 
     fun puedeBorrar(f: FotoHecho) = puedo(Tipo.FOTO_HECHO) || (f.persona != null && f.persona == yo?.id)
 
-    /** Suma fotos a algo que ya se marcó. */
-    fun agregarFotos(jpgs: List<ByteArray>, hecho: Hecho) {
+    /** Suma fotos y videos a algo que ya se marcó. */
+    fun agregarFotos(nuevas: List<Captura>, hecho: Hecho) {
         val h = hogar ?: return
         val caben = maxOf(0, FotoHecho.MAXIMAS - h.fotosDe(hecho.id).size)
-        guardarFotos(jpgs.take(caben), h.id).forEach { anotarFoto(it, hecho.id) }
+        guardarFotos(nuevas.take(caben), h.id).forEach { anotarFoto(it, hecho.id) }
     }
 
-    /** Suma fotos al paseo en curso. Quedan guardadas aunque se cierre la app. */
-    fun agregarFotos(jpgs: List<ByteArray>) {
+    /** Las suma al paseo en curso. Quedan guardadas aunque se cierre la app. */
+    fun agregarFotos(nuevas: List<Captura>) {
         val p = paseo ?: return
-        val nuevas = guardarFotos(jpgs.take(maxOf(0, FotoHecho.MAXIMAS - p.fotos.size)), p.hogar)
-        ajustes.paseo = p.copy(fotos = p.fotos + nuevas)
+        val ids = guardarFotos(nuevas.take(maxOf(0, FotoHecho.MAXIMAS - p.fotos.size)), p.hogar)
+        ajustes.paseo = p.copy(fotos = p.fotos + ids)
         guardarAjustes()
     }
 
@@ -242,13 +248,26 @@ class Pulga(
         almacen.borrarFoto(id, p.hogar)
     }
 
-    private fun guardarFotos(jpgs: List<ByteArray>, hogar: String) = jpgs.mapNotNull { jpg ->
-        nuevoId().takeIf { id -> intentar { almacen.guardarFoto(jpg, id, hogar) } }
+    private fun guardarFotos(nuevas: List<Captura>, hogar: String) = nuevas.mapNotNull { c ->
+        val id = nuevoId()
+        val guardada = intentar {
+            c.video?.let { almacen.guardarVideo(it, id, hogar) }
+            almacen.guardarFoto(c.jpg, id, hogar)
+        }
+        if (!guardada) almacen.borrarFoto(id, hogar)
+        id.takeIf { guardada }
     }
 
     private fun anotarFoto(id: String, hecho: String) {
         val forma = hogar?.let { almacen.foto(id, it.id) }?.let { proporcionDe(it) }
-        guardar(Tipo.FOTO_HECHO, datos("hecho" to hecho, "persona" to yo?.id, "proporcion" to forma), id)
+        guardar(Tipo.FOTO_HECHO, datos(
+            "hecho" to hecho, "persona" to yo?.id, "proporcion" to forma, "video" to if (esVideo(id)) true else null), id)
+    }
+
+    /** Los del paseo en curso todavía no tienen registro. */
+    fun esVideo(id: String): Boolean {
+        val h = hogar ?: return false
+        return h[id]?.let { FotoHecho(it).esVideo } ?: (almacen.video(id, h.id) != null)
     }
 
     /** Cambia qué parte se ve. La imagen no se toca ni se vuelve a subir. */
@@ -261,6 +280,8 @@ class Pulga(
     }
 
     private fun quitar(f: FotoHecho, h: Hogar) {
+        // Puede que ahora sí quepan los que esperaban.
+        if (f.esVideo) videosLlenos = false
         h.borrar(f.id, ajustes.equipo, ahora())
         // Aunque no haya alcanzado a subir: puede ir en camino.
         h.enlace?.let { it.fotosPorBorrar += f.id }
@@ -282,6 +303,30 @@ class Pulga(
             if (h in hogares && h[id] != null) runCatching { almacen.guardarFoto(jpg, id, h.id, subida = true) }
         }
         return jpg
+    }
+
+    /** El archivo del video, de este teléfono o del servidor. Usa la red. Nulo por lo mismo que [foto]. */
+    fun video(id: String): File? {
+        val h = servicios.enPrincipal { hogar } ?: return null
+        almacen.video(id, h.id)?.let { return it }
+        val e = h.enlace?.takeIf { it.creada } ?: return null
+        val (bajado, abierto) = temporal() to temporal()
+        try {
+            if (!red.bajar("manadas/${h.id}/fotos/${FotoHecho.delVideo(id)}", e.token, bajado)) return null
+            Cifrado(e.clave, h.id).abrirVideo(bajado, abierto, id)
+            servicios.enPrincipal {
+                // Si lo borraron mientras bajaba, no se guarda.
+                if (h in hogares && h[id] != null) almacen.guardarVideo(abierto, id, h.id, subido = true)
+            }
+            return almacen.video(id, h.id)
+        } catch (_: IOException) {
+            return null
+        } catch (_: GeneralSecurityException) {
+            return null
+        } finally {
+            bajado.delete()
+            abierto.delete()
+        }
     }
 
     // Paseo
@@ -462,6 +507,48 @@ class Pulga(
                 if (h in hogares) cambio(h)
             }
         }
+    }
+
+    /** Aparte de lo demás: un video tarda, y mientras tanto lo que se marca tiene que llegar igual. */
+    fun subirVideos(red: Red = this.red) = synchronized(candadoVideos) {
+        for (id in servicios.enPrincipal { hogares.map { it.id } }) {
+            // Sin señal quedan para la próxima.
+            try { while (subirVideo(id, red)) {} } catch (_: IOException) {}
+        }
+    }
+
+    /** Falso si no queda ninguno, o si hay que dejarlo para la próxima vuelta. */
+    private fun subirVideo(id: String, red: Red): Boolean {
+        val (h, e, video) = servicios.enPrincipal {
+            val h = hogares.find { it.id == id }
+            val e = h?.enlace
+            if (videosLlenos || h == null || e == null || !e.creada || e.fuera) null
+            // Los del paseo en curso esperan a que termine.
+            else almacen.videosSinSubir(id).firstOrNull { h[it] != null }?.let { Triple(h, e, it) }
+        } ?: return false
+        val abierto = almacen.video(video, id) ?: return false
+        val cerrado = temporal()
+        val estado = try {
+            Cifrado(e.clave, id).cerrarVideo(abierto, cerrado, video)
+            red.subir("manadas/$id/fotos/${FotoHecho.delVideo(video)}", e.token, cerrado).estado
+        } finally {
+            cerrado.delete()
+        }
+        // No se insiste: mandarlo entero cada vez para nada gasta datos.
+        if (estado == 413) servicios.enPrincipal {
+            videosLlenos = true
+            servicios.alCambiar()
+        }
+        if (estado != 200) return false
+        servicios.enPrincipal {
+            if (h !in hogares) return@enPrincipal
+            if (h[video] != null) return@enPrincipal almacen.guardarVideo(abierto, video, id, subido = true)
+            // Lo quitaron mientras subía, quizás desde otro teléfono: que no quede en el servidor.
+            e.fotosPorBorrar += video
+            cambio(h)
+            servicios.sincronizarPronto()
+        }
+        return true
     }
 
     /**

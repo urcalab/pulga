@@ -28,6 +28,12 @@ const PAGINA_BYTES = 3_000_000
 const MAX_FOTO = 3_000_000
 // Unas mil fotos por manada.
 const MAX_FOTOS = 500_000_000
+// Un minuto pesa unos 16 MB.
+const MAX_VIDEO = 25_000_000
+// Unas dos horas por manada. Se cuentan aparte: los videos no dejan sin lugar a las fotos.
+const MAX_VIDEOS = 2_000_000_000
+// El video va en un archivo aparte de su portada, que es una foto como cualquiera.
+const VIDEO = '-video'
 const MINUTO = 60_000
 
 class Falla extends Error {
@@ -91,7 +97,7 @@ const TELEFONOS = `
     destino TEXT NOT NULL           -- a dónde le mandan notificaciones Apple o Google
   )`
 
-// Las fotos van a R2, cifradas como todo lo demás. Aquí queda de quién es cada una
+// Las fotos y los videos van a R2, cifrados como todo lo demás. Aquí queda de quién es cada una
 // y cuáles falta borrar allá.
 const FOTOS = `
   CREATE TABLE IF NOT EXISTS fotos (
@@ -163,30 +169,44 @@ export class Manada {
     })
   }
 
-  /** Una foto: subirla, bajarla o borrarla. */
+  /** Una foto o un video: subirlo, bajarlo o borrarlo. */
   async foto(pedido, manada, id) {
     exigir(esId(id), 400, 'invalido')
     const token = pedido.headers.get('authorization')?.replace(/^Bearer /, '')
     exigir(esSecreto(token), 401, 'fuera')
+    const video = id.endsWith(VIDEO)
+    const [maximo, espacio] = video ? [MAX_VIDEO, MAX_VIDEOS] : [MAX_FOTO, MAX_FOTOS]
     const sube = pedido.method === 'PUT'
-    exigir(!sube || Number(pedido.headers.get('content-length') ?? 0) <= MAX_FOTO, 413, 'muy-grande')
-    const [h, bytes] = [await huella(token), sube ? await pedido.arrayBuffer() : null]
+    const largo = Number(pedido.headers.get('content-length') ?? 0)
+    exigir(!sube || largo <= maximo, 413, 'muy-grande')
+    exigir(!sube || !video || largo > 0, 400, 'invalido')
+    // Un video no cabe holgado en la memoria: pasa de largo hacia R2.
+    const [h, bytes] = [await huella(token), sube && !video ? await pedido.arrayBuffer() : null]
     exigir(this.existe(), 401, 'fuera')
     const [yo] = this.sql('SELECT persona, rol FROM miembros WHERE token = ?', h)
     exigir(yo, 401, 'fuera')
     this.sql(FOTOS)
-    const [previa] = this.sql('SELECT autor, bytes FROM fotos WHERE id = ?', id)
+    const buscar = (cual) => this.sql('SELECT autor, bytes FROM fotos WHERE id = ?', cual)[0]
+    const previa = buscar(id)
     const llave = `${manada}/${id}`
 
     if (sube) {
-      exigir(bytes.byteLength > 0, 400, 'invalido')
-      exigir(bytes.byteLength <= MAX_FOTO, 413, 'muy-grande')
+      const pesa = bytes?.byteLength ?? largo
+      exigir(pesa > 0, 400, 'invalido')
+      exigir(pesa <= maximo, 413, 'muy-grande')
       exigir(!previa || previa.autor === yo.persona, 403, 'ajena')
-      const [{ usado }] = this.sql('SELECT COALESCE(SUM(bytes), 0) AS usado FROM fotos WHERE id <> ?', id)
-      exigir(usado + bytes.byteLength <= MAX_FOTOS, 413, 'lleno')
+      const [{ usado }] = this.sql(
+        'SELECT COALESCE(SUM(bytes), 0) AS usado FROM fotos WHERE id <> ? AND (id LIKE ?) = ?',
+        id, `%${VIDEO}`, video ? 1 : 0)
+      exigir(usado + pesa <= espacio, 413, 'lleno')
       // Se anota antes de guardarla: así nunca hay en R2 una foto que nadie sepa borrar.
-      this.sql('INSERT OR REPLACE INTO fotos VALUES (?, ?, ?)', id, yo.persona, bytes.byteLength)
-      await this.env.FOTOS.put(llave, bytes)
+      this.sql('INSERT OR REPLACE INTO fotos VALUES (?, ?, ?)', id, yo.persona, pesa)
+      await this.env.FOTOS.put(llave, bytes ?? deLargo(pedido.body, largo))
+      // La quitaron mientras subía: puede que ya se haya borrado allá, y recién terminó de llegar.
+      if (!buscar(id)) {
+        this.sql('INSERT OR IGNORE INTO fotos_por_borrar VALUES (?)', llave)
+        this.borrarPronto()
+      }
       return responder({})
     }
     if (pedido.method === 'GET') {
@@ -197,11 +217,18 @@ export class Manada {
       })
     }
     exigir(pedido.method === 'DELETE', 404, 'no-existe')
-    exigir(!previa || previa.autor === yo.persona || yo.rol === 'dueno', 403, 'ajena')
-    if (previa) {
+    // Con la portada se va su video.
+    const suyas = [id, id + VIDEO].filter((cual) => {
+      const f = buscar(cual)
+      exigir(!f || f.autor === yo.persona || yo.rol === 'dueno', 403, 'ajena')
+      return f
+    })
+    if (suyas.length) {
       this.ctx.storage.transactionSync(() => {
-        this.sql('INSERT OR IGNORE INTO fotos_por_borrar VALUES (?)', llave)
-        this.sql('DELETE FROM fotos WHERE id = ?', id)
+        for (const cual of suyas) {
+          this.sql('INSERT OR IGNORE INTO fotos_por_borrar VALUES (?)', `${manada}/${cual}`)
+          this.sql('DELETE FROM fotos WHERE id = ?', cual)
+        }
       })
       this.borrarPronto()
     }
@@ -374,6 +401,15 @@ export class Manada {
   }
 }
 
+/** R2 pide saber de antemano cuánto va a llegar. */
+function deLargo(cuerpo, largo) {
+  if (!globalThis.FixedLengthStream) return cuerpo
+  const { readable, writable } = new FixedLengthStream(largo)
+  // Si se corta, falla también la lectura, y con ella el guardado.
+  cuerpo.pipeTo(writable).catch(() => {})
+  return readable
+}
+
 async function atrapar(accion) {
   try {
     return await accion()
@@ -389,11 +425,13 @@ async function atrapar(accion) {
  * en camino falla. Todos se pueden repetir sin que nada quede dos veces.
  */
 async function base(bases, nombre, pedido) {
-  const otra = pedido.clone()
+  // Un video no se guarda en memoria para repetirlo: el teléfono lo manda de nuevo.
+  const otra = pedido.method === 'PUT' && pedido.url.endsWith(VIDEO) ? null : pedido.clone()
   const pedir = (p) => bases.get(bases.idFromName(nombre)).fetch(p)
   try {
     return await pedir(pedido)
   } catch (e) {
+    if (!otra) throw e
     console.error('reintento:', e.message)
     return pedir(otra)
   }

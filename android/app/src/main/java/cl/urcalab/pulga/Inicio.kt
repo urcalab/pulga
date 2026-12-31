@@ -165,6 +165,10 @@ fun LinearLayout.manada(act: MainActivity, h: Hogar) {
             Icono.ALERTA,
             "No caben más fotos de paseos. Las nuevas quedan solo en este teléfono hasta que borren algunas antiguas."),
             14f, ROJO), arriba = 8)
+        if (p.videosLlenos) poner(act.texto(act.conIcono(
+            Icono.ALERTA,
+            "No caben más videos. Los nuevos quedan solo en este teléfono hasta que borren algunos antiguos."),
+            14f, ROJO), arriba = 8)
     }
 
     seccion("Mascotas en este teléfono")

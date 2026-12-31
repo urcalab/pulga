@@ -33,7 +33,7 @@ struct PantallaHoy: View {
     .sensoryFeedback(.success, trigger: marcadas)
     .sensoryFeedback(.start, trigger: pulga.ajustes.paseo?.inicio) { $1 != nil }
     .fullScreenCover(isPresented: $camara) {
-      TraerFotos(origen: .camara, maximo: FotoHecho.lado) { pulga.agregarFotos($0) }
+      TraerFotos(origen: .camara, maximo: FotoHecho.lado, conVideo: true) { pulga.agregarFotos($0) }
     }
     .alert(
       "¿\(porBorrar?.verbo ?? "Borrar") «\(porBorrar?.hecho.titulo ?? "")»?",
@@ -43,7 +43,7 @@ struct PantallaHoy: View {
       Button("Cancelar", role: .cancel) {}
       Button(p.verbo, role: .destructive) { withAnimation { pulga.borrar(p.hecho.id) } }
     } message: { _ in
-      Text("También se borran sus fotos.")
+      Text("También se borran sus fotos y videos.")
     }
     .sheet(item: $hoja) {
       switch $0 {
@@ -295,7 +295,7 @@ struct PantallaHoy: View {
         }
       }
       .secundario()
-      .accessibilityLabel(n == 0 ? "Sacar foto" : "Sacar otra foto, van \(n)")
+      .accessibilityLabel(n == 0 ? "Sacar foto o video" : "Sacar otra foto o video, van \(n)")
     }
   }
 
@@ -358,7 +358,7 @@ private struct EditorHecho: View {
   @Environment(Pulga.self) private var pulga
   @State private var antes: Detalles
   @State private var d: Detalles
-  @State private var fotos: [Data] = []
+  @State private var fotos: [Captura] = []
 
   init(_ h: Hecho) {
     (hecho, tarea) = (h, nil)
@@ -439,7 +439,7 @@ private struct EditorHecho: View {
     // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
     let agrega = pulga.yo?.rol != .veterinaria
     if agrega || !guardadas.isEmpty {
-      Section("Fotos") {
+      Section("Fotos y videos") {
         Group {
           if let hecho {
             TiraFotos(
@@ -447,7 +447,7 @@ private struct EditorHecho: View {
               sePuedeQuitar: { id in guardadas.first { $0.id == id }.map(pulga.puedeBorrar) ?? false },
               quitar: pulga.borrar)
           } else {
-            FotosNuevas(jpgs: $fotos)
+            FotosNuevas(nuevas: $fotos)
           }
         }
         .filaDeFotos()
@@ -461,7 +461,7 @@ private struct EditorHecho: View {
     return .init(
       boton: verbo, titulo: "¿\(verbo) «\(h.titulo)»?",
       texto: conFotos
-        ? "También se borran sus fotos."
+        ? "También se borran sus fotos y videos."
         : h.rutina == nil ? "No se puede recuperar." : "Queda otra vez como pendiente.",
       accion: { pulga.borrar(h.id) })
   }
@@ -479,7 +479,7 @@ private struct AnotarExtra: View {
   @Environment(Pulga.self) private var pulga
   @State private var clase = Clase.comida
   @State private var nota = ""
-  @State private var fotos: [Data] = []
+  @State private var fotos: [Captura] = []
 
   var body: some View {
     Editor(
@@ -494,8 +494,8 @@ private struct AnotarExtra: View {
       } footer: {
         Text("Por ejemplo: un premio, vomitó, jugó en la plaza.")
       }
-      Section("Fotos") {
-        FotosNuevas(jpgs: $fotos).filaDeFotos()
+      Section("Fotos y videos") {
+        FotosNuevas(nuevas: $fotos).filaDeFotos()
       }
     }
     .presentationDetents([.large])
@@ -514,7 +514,7 @@ private struct TerminarPaseo: View {
       borrado: .init(
         boton: "Descartar, no salimos", titulo: "¿Descartar el paseo?",
         texto: pulga.paseo?.fotos.isEmpty == false
-          ? "No quedará anotado y se borran sus fotos." : "No quedará anotado.", accion: pulga.descartarPaseo),
+          ? "No quedará anotado y se borran sus fotos y videos." : "No quedará anotado.", accion: pulga.descartarPaseo),
       guardar: { pulga.terminarPaseo(pipi: pipi, popo: popo, nota: nota.oNada) }
     ) {
       Section {
@@ -523,7 +523,7 @@ private struct TerminarPaseo: View {
         TextField("Nota", text: $nota, axis: .vertical)
       }
       .tint(.naranjo)
-      Section("Fotos") {
+      Section("Fotos y videos") {
         TiraFotos(
           ids: pulga.paseo?.fotos ?? [], agregar: { pulga.agregarFotos($0) },
           quitar: pulga.quitarFotoDelPaseo

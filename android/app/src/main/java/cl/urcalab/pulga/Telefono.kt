@@ -39,6 +39,8 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Los videos que quedaron a medio hacer.
+        cacheDir.listFiles { f -> f.extension == TEMPORAL }?.forEach { it.delete() }
         telefono = Telefono(this)
         pulga = Pulga(Almacen(File(filesDir, "pulga"), File(cacheDir, "pulga")), telefono, RedPulga())
         telefono.alCambiar()
@@ -53,6 +55,7 @@ class Telefono(private val app: App) : Servicios {
     private val fondo = Executors.newSingleThreadExecutor()
     /** Aparte, para que ver una foto no espere a que termine de subir otra. */
     private val fotos = Executors.newFixedThreadPool(2)
+    private val videos = Executors.newSingleThreadExecutor()
     private val miniaturas = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
         override fun sizeOf(clave: String, b: Bitmap) = b.byteCount
     }
@@ -94,6 +97,14 @@ class Telefono(private val app: App) : Servicios {
         principal.post { listo(r, problema) }
     }
 
+    /** En un hilo propio, para lo que puede tardar minutos. Si falla, entrega nulo. */
+    fun <T> aparte(accion: () -> T, listo: (T?) -> Unit) {
+        thread {
+            val r = runCatching(accion).onFailure { Log.w("Pulga", "No se pudo", it) }.getOrNull()
+            principal.post { listo(r) }
+        }
+    }
+
     private fun leer(id: String, r: Recorte?): Bitmap? =
         runCatching { app.pulga.foto(id)?.let { abrirEncuadrada(it, r) } }.getOrNull()
 
@@ -125,7 +136,13 @@ class Telefono(private val app: App) : Servicios {
     }
 
     fun sincronizar(alTerminar: () -> Unit = {}) = enFondo {
-        try { app.pulga.sincronizar() } finally { alTerminar() }
+        try { app.pulga.sincronizar() } finally {
+            videos.execute {
+                try { app.pulga.subirVideos() }
+                catch (e: Exception) { Log.e("Pulga", "Falló subir un video", e) }
+                finally { alTerminar() }
+            }
+        }
     }
 
     private val sincronizarYa = Runnable { sincronizar() }
@@ -288,19 +305,20 @@ class TareaSync : JobService() {
     override fun onStopJob(p: JobParameters) = false
 }
 
-/** Dónde la cámara deja la foto. Solo existe ese archivo. */
+/** Dónde la cámara deja la foto o el video. Solo existen esos dos archivos. */
 class FotoTemporal : ContentProvider() {
     override fun openFile(uri: Uri, modo: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(archivo(context!!), ParcelFileDescriptor.parseMode(modo))
+        ParcelFileDescriptor.open(archivo(context!!, uri), ParcelFileDescriptor.parseMode(modo))
     override fun onCreate() = true
-    override fun getType(uri: Uri) = "image/jpeg"
+    override fun getType(uri: Uri) = if (uri == VIDEO) "video/mp4" else "image/jpeg"
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
     override fun insert(u: Uri, v: ContentValues?) = null
     override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
     override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
 
     companion object {
-        val URI: Uri = Uri.parse("content://cl.urcalab.pulga.foto/foto.jpg")
-        fun archivo(c: Context) = File(c.cacheDir, "foto.jpg")
+        val FOTO: Uri = Uri.parse("content://cl.urcalab.pulga.foto/foto.jpg")
+        val VIDEO: Uri = Uri.parse("content://cl.urcalab.pulga.foto/video.mp4")
+        fun archivo(c: Context, uri: Uri) = File(c.cacheDir, if (uri == VIDEO) "video.mp4" else "foto.jpg")
     }
 }

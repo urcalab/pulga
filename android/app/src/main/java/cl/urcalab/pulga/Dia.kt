@@ -44,9 +44,9 @@ fun LinearLayout.arriba(act: MainActivity, h: Hogar) {
             val n = paseo.fotos.size
             if (n < FotoHecho.MAXIMAS) poner(act.secundario(
                 act.conIcono(Icono.CAMARA, if (n == 0) "" else "$n").trim()) {
-                act.pedirFotos(camara = true, FotoHecho.LADO) { p.agregarFotos(it) }
+                act.sumarFotos(FotoHecho.MAXIMAS - n) { p.agregarFotos(it) }
             }.apply {
-                contentDescription = if (n == 0) "Sacar foto" else "Sacar otra foto, van $n"
+                contentDescription = if (n == 0) "Agregar foto o video" else "Agregar otra foto o video, van $n"
                 background = act.forma(0xFFFFFFFF.toInt(), 26)
                 minWidth = act.dp(52)
                 margen(14, 8)
@@ -218,7 +218,7 @@ private fun LinearLayout.publicacion(act: MainActivity, h: Hogar, x: Publicacion
     val otra = if (!act.pulga.puedeDeshacer(e)) null else verbo to {
         act.preguntar(
             "¿$verbo «${e.titulo}»?",
-            if (x.fotos.isNotEmpty()) "También se borran sus fotos."
+            if (x.fotos.isNotEmpty()) "También se borran sus fotos y videos."
             else if (e.rutina == null) "No se puede recuperar." else "Queda otra vez como pendiente.",
             verbo) { act.pulga.borrar(e.id) }
     }
@@ -271,7 +271,7 @@ private fun Hoja.fotosDe(e: Hecho) {
             // Quien la cuida puede sumar las suyas, aunque lo haya anotado otra persona.
             val agrega = p.yo?.rol != Rol.VETERINARIA
             if (agrega || fotos.isNotEmpty()) tira.tiraFotos(
-                act, fotos.map { it.id }, if (agrega) { jpgs -> p.agregarFotos(jpgs, e) } else null,
+                act, fotos.map { it.id }, if (agrega) { nuevas -> p.agregarFotos(nuevas, e) } else null,
                 { id -> fotos.any { it.id == id && p.puedeBorrar(it) } }, p::borrar, e.id)
         }
     }
@@ -283,7 +283,7 @@ private fun editarHecho(act: MainActivity, e: Hecho?, t: Tarea?) {
     val titulo = e?.titulo ?: t!!.rutina.titulo
     val antes = if (e != null) Detalles(e) else p.detalles(t!!)
     var d = antes
-    val nuevas = ArrayList<ByteArray>()
+    val nuevas = ArrayList<Captura>()
     Editor(act, titulo, if (e == null) "Marcar" else "Guardar", { e == null || d != antes }, {
         if (e != null) p.corregir(e, d) else p.marcar(t!!, d, nuevas)
     }).apply {
@@ -313,12 +313,12 @@ private fun editarHecho(act: MainActivity, e: Hecho?, t: Tarea?) {
         }
         soloPaseo.forEach { it(d.clase == Clase.PASEO) }
         campo("Nota", d.nota, varias = true) { d = d.copy(nota = it) }
-        grupo("Fotos")
+        grupo("Fotos y videos")
         if (e != null) {
             fotosDe(e)
             val verbo = if (e.rutina == null) "Borrar" else "Desmarcar"
             borrado(verbo, "¿$verbo «$titulo»?", {
-                if (p.hogar?.fotosDe(e.id).orEmpty().isNotEmpty()) "También se borran sus fotos."
+                if (p.hogar?.fotosDe(e.id).orEmpty().isNotEmpty()) "También se borran sus fotos y videos."
                 else if (e.rutina == null) "No se puede recuperar." else "Queda otra vez como pendiente."
             }) { p.borrar(e.id) }
         } else fotosPorGuardar(nuevas)
@@ -326,7 +326,7 @@ private fun editarHecho(act: MainActivity, e: Hecho?, t: Tarea?) {
     }
 }
 
-private fun Editor.fotosPorGuardar(fotos: MutableList<ByteArray>) {
+private fun Editor.fotosPorGuardar(fotos: MutableList<Captura>) {
     val tira = cuerpo.poner(act.columna {})
     fun dibujar() {
         tira.removeAllViews()
@@ -338,12 +338,12 @@ private fun Editor.fotosPorGuardar(fotos: MutableList<ByteArray>) {
 private fun anotarExtra(act: MainActivity) {
     var clase = Clase.COMIDA
     var nota = ""
-    val fotos = ArrayList<ByteArray>()
+    val fotos = ArrayList<Captura>()
     Editor(act, "Anotar algo", "Anotar", { true }, { act.pulga.anotar(clase, nota.oNada(), fotos) }).apply {
         elegir("Qué fue", Clase.entries.map { it.nombre to it }, clase) { clase = it }
         campo("Nota", "", varias = true) { nota = it }
         pie("Por ejemplo: un premio, vomitó, jugó en la plaza.")
-        grupo("Fotos")
+        grupo("Fotos y videos")
         fotosPorGuardar(fotos)
         mostrar()
     }
@@ -359,7 +359,7 @@ private fun terminarPaseo(act: MainActivity) {
         interruptor("Hizo pipí", false) { pipi = it }
         interruptor("Hizo popó", false) { popo = it }
         campo("Nota", "", varias = true) { nota = it }
-        grupo("Fotos")
+        grupo("Fotos y videos")
         val fotos = cuerpo.poner(act.columna {})
         val p = act.pulga
         // Solo la tira se redibuja: lo escrito arriba queda igual.
@@ -367,7 +367,7 @@ private fun terminarPaseo(act: MainActivity) {
             fotos.removeAllViews()
             fotos.tiraFotos(act, p.paseo?.fotos.orEmpty(), { p.agregarFotos(it) }, { true }, p::quitarFotoDelPaseo)
         }
-        borrado("Descartar, no salimos", "¿Descartar el paseo?", "No quedará anotado. Si sacaste fotos, se borran.") {
+        borrado("Descartar, no salimos", "¿Descartar el paseo?", "No quedará anotado y se borran sus fotos y videos.") {
             p.descartarPaseo()
         }
         mostrar()

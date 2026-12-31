@@ -35,6 +35,14 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     return Respuesta(estado: 200, json: [:])
   }
 
+  func subir(_ ruta: String, token: String, archivo: URL) async throws -> Respuesta {
+    try await subir(ruta, token: token, Data(contentsOf: archivo))
+  }
+
+  func bajarArchivo(_ ruta: String, token: String) async throws -> URL? {
+    try await bajar(ruta, token: token).map(archivo)
+  }
+
   func bajar(_ ruta: String, token: String) async throws -> Data? {
     if sinSenal { throw URLError(.notConnectedToInternet) }
     return miembros[token] == nil ? nil : fotos[ruta.components(separatedBy: "/").last!]?.datos
@@ -107,6 +115,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     if p[1] == "fotos" {
       if let f = fotos[p[2]], f.autor != yo.persona, yo.rol != "dueno" { return no(403) }
       fotos[p[2]] = nil
+      fotos[p[2] + "-video"] = nil
       return ok()
     }
     if p[1] == "telefono" {
@@ -314,7 +323,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     let desayuno = t.cami.hogar!.hechos[0]
     t.cami.agregarFotos([jpg], a: desayuno)
     ahora = ahora.minutos(10)
-    t.cami.anotar(.otra, nota: "Vomitó", fotos: [jpg, Data([9])])
+    t.cami.anotar(.otra, nota: "Vomitó", fotos: [jpg, Data([9])].map { Captura(jpg: $0) })
     await t.cami.sincronizar()
     XCTAssertEqual(
       salieron(t.leo),
@@ -384,7 +393,7 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     d.inicio = ahora.con(hora: "08:10")
     d.persona = t.ema.yo!.id
     d.nota = "Con calma"
-    t.leo.marcar(tarea, d, fotos: [jpg])
+    t.leo.marcar(tarea, d, fotos: [Captura(jpg: jpg)])
     await t.leo.sincronizar()
     XCTAssertEqual(
       salieron(t.leo), ["duenos: Leo anotó algo de Luna | Desayuno · 1 foto · Con calma"])
@@ -552,6 +561,146 @@ final class ServidorDeMentira: Red, @unchecked Sendable {
     await t.leo.sincronizar()
     XCTAssertFalse(t.leo.fotosLlenas)
     XCTAssertEqual(servidor.fotos.count, 1)
+  }
+
+  // MARK: Videos
+
+  /// Más de un trozo, para que no baste con el primero.
+  private let video = Data((0..<2_500_000).map { UInt8(truncatingIfNeeded: $0 / 7) })
+  private func captura() -> Captura { Captura(jpg: jpg, video: archivo(video)) }
+  private func leer(_ u: URL?) -> Data? { u.flatMap { try? Data(contentsOf: $0) } }
+
+  func testUnVideoLlegaCifradoALosDemas() async throws {
+    let t = try await conManada()
+    _ = salieron(t.leo)
+    t.cami.empezarPaseo()
+    let origen = captura()
+    t.cami.agregarFotos([origen, Captura(jpg: Data([9]))])
+    // No queda una copia dando vueltas, y se puede ver antes de terminar el paseo.
+    XCTAssertFalse(FileManager.default.fileExists(atPath: origen.video!.path))
+    XCTAssertEqual(t.cami.paseo!.fotos.map(t.cami.esVideo), [true, false])
+    await t.cami.sincronizar()
+    await t.cami.subirVideos()
+    XCTAssertEqual(servidor.fotos.count, 0)
+    t.cami.terminarPaseo(pipi: false, popo: false, nota: nil)
+    await t.cami.sincronizar()
+    XCTAssertEqual(salieron(t.leo), ["duenos: Cami paseó a Luna | 1 foto y 1 video"])
+    await t.leo.sincronizar()
+    // Primero el video.
+    let ids = t.leo.hogar!.fotos(de: t.leo.hogar!.hechos[0].id).map(\.id).sorted { a, _ in t.leo.esVideo(a) }
+    XCTAssertEqual(ids.map(t.leo.esVideo), [true, false])
+    await t.cami.subirVideos()
+    XCTAssertEqual(Set(servidor.fotos.keys), Set(ids + [ids[0] + "-video"]))
+    XCTAssertEqual(servidor.fotos[ids[0] + "-video"]!.datos.count, video.count + 3 * 28)
+    let suyo = await t.leo.video(ids[0])
+    XCTAssertEqual(leer(suyo), video)
+    // Ya visto, no necesita señal. Y el de quien lo grabó sigue en su teléfono.
+    servidor.sinSenal = true
+    for p in [t.leo, t.cami] {
+      let otra = await p.video(ids[0])
+      XCTAssertEqual(leer(otra), video)
+    }
+    let deEma = await t.ema.video(ids[0])
+    XCTAssertNil(deEma)
+  }
+
+  func testLoQueSeMarcaNoEsperaAlVideo() async throws {
+    let t = try await conManada()
+    t.leo.anotar(.otra, nota: nil, fotos: [captura()])
+    await t.leo.sincronizar()
+    var llego = false
+    servidor.alSubir = { @MainActor in
+      // A medio subir, algo nuevo sale igual.
+      t.leo.anotar(.comida, nota: nil, fotos: [])
+      await t.leo.sincronizar()
+      await t.ema.sincronizar()
+      llego = t.ema.hogar!.hechos.count == 2
+    }
+    await t.leo.subirVideos()
+    XCTAssertTrue(llego)
+  }
+
+  func testAlBorrarUnVideoSeBorraEnTodasPartes() async throws {
+    let t = try await conManada()
+    t.cami.anotar(.otra, nota: nil, fotos: [captura()])
+    await t.cami.sincronizar()
+    await t.cami.subirVideos()
+    XCTAssertEqual(servidor.fotos.count, 2)
+    await t.ema.sincronizar()
+    let id = t.ema.hogar!.fotos[0].id
+    _ = await t.ema.video(id)
+    t.cami.borrar(id)
+    await t.cami.sincronizar()
+    await t.ema.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 0)
+    for p in [t.cami, t.ema] {
+      let nada = await p.video(id)
+      XCTAssertNil(nada)
+    }
+  }
+
+  func testUnVideoQueOtroBorraMientrasSubiaNoQuedaEnElServidor() async throws {
+    let t = try await conManada()
+    t.cami.anotar(.otra, nota: nil, fotos: [captura()])
+    let otro = t.cami.hogar!.fotos[0].id
+    // Primero sube la portada; esto pasa mientras sube el video.
+    servidor.alSubir = { @MainActor [self] in
+      servidor.alSubir = { @MainActor [self] in
+        await t.leo.sincronizar()
+        t.leo.borrar(otro)
+        await t.leo.sincronizar()
+        await t.cami.sincronizar()
+        // Lo que estaba en camino alcanza a llegar después de que lo borraran.
+        servidor.fotos[otro + "-video"] = (t.cami.yo!.id, Data([1]))
+      }
+    }
+    await t.cami.sincronizar()
+    await t.cami.subirVideos()
+    await t.cami.sincronizar()
+    XCTAssertEqual(servidor.fotos.count, 0)
+  }
+
+  func testSinEspacioParaVideosNoInsisteHastaQueSeBorreUno() async throws {
+    let t = try await conManada()
+    t.leo.anotar(.otra, nota: nil, fotos: [captura()])
+    await t.leo.sincronizar()
+    await t.leo.subirVideos()
+    t.leo.anotar(.comida, nota: nil, fotos: [captura()])
+    servidor.sinSenal = true
+    await t.leo.sincronizar()
+    await t.leo.subirVideos()
+    XCTAssertFalse(t.leo.videosLlenos)
+    servidor.sinSenal = false
+    servidor.sinEspacio = true
+    await t.leo.sincronizar()
+    await t.leo.subirVideos()
+    XCTAssertTrue(t.leo.videosLlenos)
+    XCTAssertEqual(t.leo.conexion, .alDia)
+    servidor.sinEspacio = false
+    await t.leo.sincronizar()
+    await t.leo.subirVideos()
+    XCTAssertEqual(servidor.fotos.keys.filter { $0.hasSuffix("-video") }.count, 1)
+    t.leo.borrar(t.leo.hogar!.fotos[0].id)
+    await t.leo.sincronizar()
+    await t.leo.subirVideos()
+    XCTAssertFalse(t.leo.videosLlenos)
+    XCTAssertEqual(servidor.fotos.keys.filter { $0.hasSuffix("-video") }.count, 1)
+    XCTAssertEqual(servidor.fotos.count, 2)
+  }
+
+  func testDescartarElPaseoBorraSusVideos() {
+    let a = almacen()
+    let leo = telefono(a)
+    leo.crearHogar(mascota: ["nombre": "Luna"], miNombre: "Leo")
+    leo.empezarPaseo()
+    leo.agregarFotos([captura(), captura()])
+    let ids = leo.paseo!.fotos
+    XCTAssertEqual(a.fotosGuardadas(leo.hogar!.id), ids.sorted())
+    leo.quitarFotoDelPaseo(ids[0])
+    XCTAssertNil(a.video(ids[0], de: leo.hogar!.id))
+    XCTAssertNotNil(a.video(ids[1], de: leo.hogar!.id))
+    leo.descartarPaseo()
+    XCTAssertNil(a.video(ids[1], de: leo.hogar!.id))
   }
 
   func testUnaFotoConUnNombreRaroNoSeUsa() {

@@ -4,7 +4,7 @@
 require "digest"
 require File.expand_path("~/urcalab/wave/.github/scripts/asc_api")
 APP = "6853260455"
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 BUILD = ARGV.fetch(0)
 SITIO = "https://pulga.urcalab.com"
 $fallas = []

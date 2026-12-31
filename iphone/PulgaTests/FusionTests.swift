@@ -167,6 +167,34 @@ final class EjemplosTests: XCTestCase {
     XCTAssertNil(c.abrirFoto(Data([1, 2, 3]), id: id))
   }
 
+  func testUnVideoCifradoPorFueraSeLeeIgual() throws {
+    let e = try json("cifrado.json")
+    let v = try XCTUnwrap(e["video"] as? [String: Any])
+    let c = try XCTUnwrap(Cifrado(clave: e["clave"] as! String, hogar: e["hogar"] as! String))
+    let (id, mp4) = (v["id"] as! String, Data(base64Encoded: v["mp4"] as! String)!)
+    let salida = archivo(Data())
+    func abrir(_ d: Data, _ id: String) -> Data? {
+      (try? c.abrirVideo(archivo(d), en: salida, id: id)).flatMap { try? Data(contentsOf: salida) }
+    }
+    func cerrar(_ d: Data) throws -> Data {
+      try c.cerrarVideo(archivo(d), en: salida, id: id)
+      return try Data(contentsOf: salida)
+    }
+    XCTAssertEqual(abrir(Data(base64Encoded: v["contenido"] as! String)!, id), mp4)
+    XCTAssertNil(abrir(try cerrar(mp4), "otro-video"))
+    XCTAssertNil(abrir(Data(), id))
+
+    // De varios trozos: completo sí; sin el último, desordenado o cambiado, no.
+    let trozo = v["trozo"] as! Int
+    let largo = Data((0..<trozo * 2 + 5).map { UInt8(truncatingIfNeeded: $0 / 3) })
+    let cerrado = try cerrar(largo)
+    XCTAssertEqual(cerrado.count, largo.count + 3 * 28)
+    XCTAssertEqual(abrir(cerrado, id), largo)
+    let uno = trozo + 28
+    XCTAssertNil(abrir(cerrado.prefix(uno * 2), id))
+    XCTAssertNil(abrir(cerrado[uno..<uno * 2] + cerrado.prefix(uno) + cerrado.suffix(33), id))
+  }
+
   func testEntiendeLoCifradoYElEnlace() throws {
     let e = try json("cifrado.json")
     func t(_ campo: String) -> String { e[campo] as! String }

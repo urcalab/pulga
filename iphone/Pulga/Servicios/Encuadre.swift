@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -82,6 +83,11 @@ func abrirEncuadrada(_ jpg: Data, _ r: Recorte? = nil) -> UIImage? {
   @ObservationIgnored var zona = CGRect(x: 0, y: 0, width: 1, height: 1)
   /// Los cuartos de vuelta que lleva `foto`.
   private var giro = 0
+  /// Si es un video, `foto` es su portada y se guarda completa.
+  @ObservationIgnored private(set) var video: AVURLAsset?
+  @ObservationIgnored private(set) var dura = 0.0
+  /// El segundo desde el que se guarda.
+  @ObservationIgnored var desde = 0.0
 
   /// Con `r`, parte como quedó la última vez.
   init(_ foto: UIImage, _ marco: Marco, _ r: Recorte? = nil) {
@@ -95,6 +101,32 @@ func abrirEncuadrada(_ jpg: Data, _ r: Recorte? = nil) -> UIImage? {
     forma = Forma.allCases.first { abs(($0.proporcion ?? suya) - tenia) < 0.02 } ?? .completa
     // La de otro marco no calza: se parte de nuevo.
     if abs(proporcion(marco) - tenia) < 0.02 { zona = r.zona } else { centrar(marco) }
+  }
+
+  /// `archivo` es una copia temporal: se borra al terminar con ella.
+  convenience init?(video archivo: URL) async {
+    let video = AVURLAsset(url: archivo)
+    guard let dura = try? await video.load(.duration).seconds, dura > 0,
+      let portada = await Video.cuadro(video)
+    else {
+      try? FileManager.default.removeItem(at: archivo)
+      return nil
+    }
+    self.init(portada, .libre)
+    self.video = video
+    self.dura = dura
+  }
+
+  deinit {
+    if let video { try? FileManager.default.removeItem(at: video.url) }
+  }
+
+  /// Un video se demora: `avance` va de 0 a 1.
+  @MainActor func capturar(maximo: CGFloat, avance: @escaping @MainActor (Double) -> Void) async throws -> Captura {
+    guard let video else { return Captura(jpg: jpg(maximo: maximo)) }
+    let listo = try await Video.achicar(video, desde: desde, dura: dura, avance: avance)
+    let portada = await Video.cuadro(Video.guardado(listo)) ?? foto
+    return Captura(jpg: achicar(portada, maximo: maximo), video: listo)
   }
 
   var recorte: Recorte { Recorte(giro: giro, zona: zona) }
@@ -145,27 +177,29 @@ struct TraerFotos: View {
   let maximo: CGFloat
   var marco = Marco.libre
   var cuantas = 1
+  var conVideo = false
   var guardada: () -> Data? = { nil }
-  let alElegir: ([Data]) -> Void
+  let alElegir: ([Captura]) -> Void
 
   @Environment(\.dismiss) private var cerrar
   @State private var fotos: [PorEncuadrar] = []
   @State private var abriendo = false
   @State private var fallo = false
+  /// Cuánto lleva de achicar los videos, de 0 a 1.
+  @State private var avance: Double?
+  @State private var trabajo: Task<Void, Never>?
+  @State private var falloVideo = false
 
   var body: some View {
     Group {
-      if !fotos.isEmpty {
-        Encuadrar(marco: marco, fotos: fotos, deCamara: origen == .camara, cancelar: { cerrar() }) {
-          // La guardada no se vuelve a comprimir: solo cambia lo que se ve.
-          if origen == .guardada, let jpg = guardada() {
-            alElegir([conRecorte(jpg, fotos[0].recorte)])
-          } else {
-            alElegir(fotos.map { $0.jpg(maximo: maximo) })
-          }
-          cerrar()
-        }
-      } else if abriendo || origen == .guardada {
+      if let avance {
+        espera("Preparando el video…", avance)
+      } else if !fotos.isEmpty {
+        Encuadrar(
+          marco: marco, fotos: fotos, deCamara: origen == .camara, cancelar: { cerrar() }, listo: entregar)
+      } else if abriendo {
+        espera("Abriendo…")
+      } else if origen == .guardada {
         ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
           .onAppear {
             guard origen == .guardada else { return }
@@ -174,33 +208,119 @@ struct TraerFotos: View {
             fallo = fotos.isEmpty
           }
       } else if origen == .camara {
-        Camara { foto in
+        Camara(conVideo: conVideo) { foto, video in
+          if let video { return abrirVideo(video) }
           guard let foto else { return cerrar() }
           fotos = [PorEncuadrar(redibujar(foto, maximo: ladoDeTrabajo), marco)]
         }
         .ignoresSafeArea()
       } else {
-        Galeria(cuantas: cuantas, alElegir: abrir).ignoresSafeArea()
+        Galeria(cuantas: cuantas, conVideo: conVideo, alElegir: abrir).ignoresSafeArea()
       }
     }
     .background(.white)
-    .alert("No se pudo abrir la foto", isPresented: $fallo) {
+    .alert(conVideo ? "No se pudo abrir" : "No se pudo abrir la foto", isPresented: $fallo) {
       Button("Entendido") { if fotos.isEmpty { cerrar() } }
     } message: {
       Text("Prueba con otra o sácala de nuevo.")
     }
+    .alert("No se pudo preparar el video", isPresented: $falloVideo) {
+      Button("Reintentar", action: entregar)
+      Button("Descartar", role: .cancel) { cerrar() }
+    } message: {
+      Text("Pulga tiene que quedar abierta mientras termina.")
+    }
+  }
+
+  private func espera(_ texto: String, _ avance: Double? = nil) -> some View {
+    VStack(spacing: 16) {
+      if let avance { ProgressView(value: avance).tint(.naranjo) } else { ProgressView().controlSize(.large) }
+      Text(texto).foregroundStyle(Color.gris)
+      Button("Cancelar") {
+        trabajo?.cancel()
+        cerrar()
+      }
+      .secundario()
+    }
+    .padding(48).frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private func abrir(_ elegidas: [NSItemProvider]) {
     guard !elegidas.isEmpty else { return cerrar() }
     abriendo = true
-    Task {
+    trabajo = Task {
       var listas: [PorEncuadrar] = []
       for e in elegidas {
-        if let foto = await Self.leer(e) { listas.append(PorEncuadrar(foto, marco)) }
+        // Una foto en vivo trae los dos: cuenta como foto.
+        if e.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+          if let foto = await Self.leer(e) { listas.append(PorEncuadrar(foto, marco)) }
+        } else if let archivo = await Self.copiar(e), let video = await PorEncuadrar(video: archivo) {
+          listas.append(video)
+        }
       }
-      fotos = listas
+      if Task.isCancelled { return }
+      mostrar(listas)
       fallo = listas.count < elegidas.count
+    }
+  }
+
+  private func abrirVideo(_ archivo: URL) {
+    abriendo = true
+    trabajo = Task {
+      let video = await PorEncuadrar(video: archivo)
+      if Task.isCancelled { return }
+      mostrar(video.map { [$0] } ?? [])
+      fallo = video == nil
+    }
+  }
+
+  /// Si son solo videos que caben enteros, no hay nada que decidir.
+  private func mostrar(_ listas: [PorEncuadrar]) {
+    fotos = listas
+    if !listas.isEmpty, listas.allSatisfy({ $0.video != nil && $0.dura < Video.maximo + 1 }) { entregar() }
+  }
+
+  private func entregar() {
+    // La guardada no se vuelve a comprimir: solo cambia lo que se ve.
+    if origen == .guardada, let jpg = guardada() {
+      alElegir([Captura(jpg: conRecorte(jpg, fotos[0].recorte))])
+      return cerrar()
+    }
+    guard fotos.contains(where: { $0.video != nil }) else {
+      alElegir(fotos.map { Captura(jpg: $0.jpg(maximo: maximo)) })
+      return cerrar()
+    }
+    avance = 0
+    trabajo = Task {
+      var listas: [Captura] = []
+      var malas: [PorEncuadrar] = []
+      for (i, f) in fotos.enumerated() {
+        do {
+          listas.append(
+            try await f.capturar(maximo: maximo) { avance = (Double(i) + $0) / Double(fotos.count) })
+        } catch { malas.append(f) }
+        if Task.isCancelled { return }
+      }
+      if !listas.isEmpty { alElegir(listas) }
+      if malas.isEmpty { return cerrar() }
+      // Quedan a mano para intentarlo otra vez: uno recién grabado no está en ninguna otra parte.
+      (fotos, avance, falloVideo) = (malas, nil, true)
+    }
+  }
+
+  /// El original solo existe mientras dura el llamado.
+  private static func copiar(_ e: NSItemProvider) async -> URL? {
+    await withCheckedContinuation { c in
+      _ = e.loadFileRepresentation(for: .movie) { original, _, _ in
+        let copia = original.map {
+          FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\($0.pathExtension)")
+        }
+        if let original, let copia, (try? FileManager.default.copyItem(at: original, to: copia)) != nil {
+          c.resume(returning: copia)
+        } else {
+          c.resume(returning: nil)
+        }
+      }
     }
   }
 
@@ -213,6 +333,7 @@ struct TraerFotos: View {
 
 private struct Galeria: UIViewControllerRepresentable {
   let cuantas: Int
+  let conVideo: Bool
   /// Vacío si se arrepintió.
   let alElegir: ([NSItemProvider]) -> Void
 
@@ -220,7 +341,7 @@ private struct Galeria: UIViewControllerRepresentable {
 
   func makeUIViewController(context: Context) -> PHPickerViewController {
     var c = PHPickerConfiguration()
-    c.filter = .images
+    c.filter = conVideo ? .any(of: [.images, .videos]) : .images
     c.selectionLimit = cuantas
     // Quedan en el orden en que se tocan: la primera es la que se ve más grande.
     c.selection = .ordered
@@ -242,28 +363,34 @@ private struct Galeria: UIViewControllerRepresentable {
 }
 
 private struct Camara: UIViewControllerRepresentable {
-  /// Nulo si se arrepintió.
-  let alSacar: (UIImage?) -> Void
+  let conVideo: Bool
+  /// Ninguno si se arrepintió.
+  let alSacar: (UIImage?, URL?) -> Void
 
   func makeCoordinator() -> Coordinador { Coordinador(alSacar) }
 
   func makeUIViewController(context: Context) -> UIImagePickerController {
     let c = UIImagePickerController()
     c.sourceType = .camera
+    if conVideo {
+      c.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
+      c.videoMaximumDuration = Video.maximo
+      c.videoQuality = .typeHigh
+    }
     c.delegate = context.coordinator
     return c
   }
   func updateUIViewController(_ c: UIImagePickerController, context: Context) {}
 
   final class Coordinador: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    let alSacar: (UIImage?) -> Void
-    init(_ alSacar: @escaping (UIImage?) -> Void) { self.alSacar = alSacar }
+    let alSacar: (UIImage?, URL?) -> Void
+    init(_ alSacar: @escaping (UIImage?, URL?) -> Void) { self.alSacar = alSacar }
 
     func imagePickerController(
       _ picker: UIImagePickerController,
       didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-    ) { alSacar(info[.originalImage] as? UIImage) }
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { alSacar(nil) }
+    ) { alSacar(info[.originalImage] as? UIImage, info[.mediaURL] as? URL) }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { alSacar(nil, nil) }
   }
 }
 
@@ -284,34 +411,20 @@ private struct Encuadrar: View {
     let f = fotos[actual]
     NavigationStack {
       VStack(spacing: 16) {
-        Mesa(foto: f.foto, proporcion: f.proporcion(marco), redonda: marco == .redondo, suya: f)
-          .id(f.id)
-        Text("Muévela con un dedo y acércala con dos.").font(.subheadline).foregroundStyle(Color.gris)
-          .multilineTextAlignment(.center).padding(.horizontal, 20)
-        HStack(alignment: .bottom, spacing: 0) {
-          opcion("Girar", "rotate.right", elegida: false) { f.girar(marco) }
-          if marco == .libre {
-            ForEach(Forma.allCases, id: \.self) { forma in
-              opcion(forma.nombre, forma.icono, elegida: f.forma == forma) {
-                f.forma = forma
-                f.centrar(marco)
-              }
-            }
-          }
-        }
-        .padding(.horizontal, 12)
+        if f.video != nil { RevisarVideo(f).id(f.id) } else { mesa(f) }
         if fotos.count > 1 { tira }
       }
       .padding(.bottom, 12)
       // Más grande no caben las cinco opciones, y le quitan el espacio a la foto.
       .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-      .navigationTitle(fotos.count > 1 ? "\(actual + 1) de \(fotos.count)" : "Encuadrar")
+      .navigationTitle(
+        fotos.count > 1 ? "\(actual + 1) de \(fotos.count)" : f.video != nil ? "Elegir el minuto" : "Encuadrar")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancelar") { if deCamara { descartando = true } else { cancelar() } }
             // La de la galería sigue ahí; esta no está en ninguna otra parte.
-            .alert("¿Descartar la foto?", isPresented: $descartando) {
+            .alert(f.video != nil ? "¿Descartar el video?" : "¿Descartar la foto?", isPresented: $descartando) {
               Button("Seguir", role: .cancel) {}
               Button("Descartar", role: .destructive, action: cancelar)
             } message: {
@@ -323,6 +436,25 @@ private struct Encuadrar: View {
         }
       }
     }
+  }
+
+  @ViewBuilder private func mesa(_ f: PorEncuadrar) -> some View {
+    Mesa(foto: f.foto, proporcion: f.proporcion(marco), redonda: marco == .redondo, suya: f)
+      .id(f.id)
+    Text("Muévela con un dedo y acércala con dos.").font(.subheadline).foregroundStyle(Color.gris)
+      .multilineTextAlignment(.center).padding(.horizontal, 20)
+    HStack(alignment: .bottom, spacing: 0) {
+      opcion("Girar", "rotate.right", elegida: false) { f.girar(marco) }
+      if marco == .libre {
+        ForEach(Forma.allCases, id: \.self) { forma in
+          opcion(forma.nombre, forma.icono, elegida: f.forma == forma) {
+            f.forma = forma
+            f.centrar(marco)
+          }
+        }
+      }
+    }
+    .padding(.horizontal, 12)
   }
 
   private func opcion(_ nombre: String, _ icono: String, elegida: Bool, tocar: @escaping () -> Void) -> some View {
@@ -345,12 +477,13 @@ private struct Encuadrar: View {
           Button { actual = i } label: {
             Image(uiImage: f.foto).resizable().scaledToFill().frame(width: 56, height: 56)
               .clipShape(.rect(cornerRadius: 10))
+              .overlay { if f.video != nil { IconoVideo(lado: 26) } }
               .overlay {
                 if i == actual { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.naranjo, lineWidth: 3) }
               }
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("Foto \(i + 1) de \(fotos.count)")
+          .accessibilityLabel("\(f.video != nil ? "Video" : "Foto") \(i + 1) de \(fotos.count)")
           .accessibilityAddTraits(i == actual ? .isSelected : [])
         }
       }

@@ -23,6 +23,10 @@ protocol Red: Sendable {
   func subir(_ ruta: String, token: String, _ datos: Data) async throws -> Respuesta
   /// Nil si no está.
   func bajar(_ ruta: String, token: String) async throws -> Data?
+  /// Un video ya cifrado, de archivo a archivo.
+  func subir(_ ruta: String, token: String, archivo: URL) async throws -> Respuesta
+  /// Nil si no está. El archivo que entrega es temporal y lo borra quien lo pidió.
+  func bajarArchivo(_ ruta: String, token: String) async throws -> URL?
 }
 
 struct RedPulga: Red {
@@ -49,16 +53,37 @@ struct RedPulga: Red {
     return estado == 200 ? datos : nil
   }
 
-  private func mandar(_ metodo: String, _ ruta: String, _ token: String, _ cuerpo: Data?) async throws
-    -> (Int, Data)
-  {
+  func subir(_ ruta: String, token: String, archivo: URL) async throws -> Respuesta {
+    let (datos, r) = try await Self.sesion.upload(for: pedido("PUT", ruta, token), fromFile: archivo)
+    return try respuesta((estado(r), datos))
+  }
+
+  func bajarArchivo(_ ruta: String, token: String) async throws -> URL? {
+    let (archivo, r) = try await Self.sesion.download(for: pedido("GET", ruta, token))
+    if try estado(r) == 200 { return archivo }
+    try? FileManager.default.removeItem(at: archivo)
+    return nil
+  }
+
+  private func pedido(_ metodo: String, _ ruta: String, _ token: String) -> URLRequest {
     var p = URLRequest(url: URL(string: "https://pulga.urcalab.com/v1/\(ruta)")!)
     p.httpMethod = metodo
     p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    return p
+  }
+
+  private func estado(_ r: URLResponse) throws -> Int {
+    guard let http = r as? HTTPURLResponse else { throw Problema.sinConexion }
+    return http.statusCode
+  }
+
+  private func mandar(_ metodo: String, _ ruta: String, _ token: String, _ cuerpo: Data?) async throws
+    -> (Int, Data)
+  {
+    var p = pedido(metodo, ruta, token)
     p.httpBody = cuerpo
     let (datos, r) = try await Self.sesion.data(for: p)
-    guard let http = r as? HTTPURLResponse else { throw Problema.sinConexion }
-    return (http.statusCode, datos)
+    return (try estado(r), datos)
   }
 
   private func respuesta(_ r: (Int, Data)) throws -> Respuesta {

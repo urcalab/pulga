@@ -1,5 +1,6 @@
 package cl.urcalab.pulga
 
+import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -18,6 +19,12 @@ val Hogar.foto get() = todos.map { "${it.id} ${it.marca} ${it.borrado}" }
 
 fun ejemplo(nombre: String) =
     JSONObject(Hogar::class.java.getResource("/$nombre")!!.readText())
+
+@JvmName("soloFotos") fun Pulga.agregarFotos(jpgs: List<ByteArray>) = agregarFotos(jpgs.map { Captura(it) })
+@JvmName("soloFotos") fun Pulga.agregarFotos(jpgs: List<ByteArray>, h: Hecho) = agregarFotos(jpgs.map { Captura(it) }, h)
+
+/** Un archivo temporal con eso adentro. */
+fun archivo(datos: ByteArray): File = temporal().apply { writeBytes(datos) }
 
 /** Lo mismo que hace servidor/src/index.js, en memoria. */
 class ServidorDeMentira : Red {
@@ -53,6 +60,13 @@ class ServidorDeMentira : Red {
     override fun bajar(ruta: String, token: String): ByteArray? {
         if (sinSenal) throw IOException()
         return if (token in miembros) fotos[ruta.substringAfterLast("/")]?.second else null
+    }
+
+    override fun subir(ruta: String, token: String, archivo: File) = subir(ruta, token, archivo.readBytes())
+
+    override fun bajar(ruta: String, token: String, en: File): Boolean {
+        en.writeBytes(bajar(ruta, token) ?: return false)
+        return true
     }
 
     override fun pedir(metodo: String, ruta: String, token: String, cuerpo: JSONObject?): Respuesta {
@@ -111,6 +125,7 @@ class ServidorDeMentira : Red {
             val f = fotos[p[2]]
             if (f != null && f.first != yo.first && yo.second != "dueno") return no(403)
             fotos.remove(p[2])
+            fotos.remove(p[2] + "-video")
             return no(200)
         }
         if (p[1] == "telefono") {

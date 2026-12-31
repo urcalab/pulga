@@ -279,8 +279,10 @@ fun Hogar.detalle(h: Hecho, conNota: Boolean = true) = listOfNotNull(
 ).joinToString(" · ")
 
 fun Hogar.cuantasFotos(h: Hecho): String? {
-    val n = fotosDe(h.id).size
-    return if (n == 0) null else if (n == 1) "1 foto" else "$n fotos"
+    val fotos = fotosDe(h.id)
+    val videos = fotos.count { it.esVideo }
+    return listOf(fotos.size - videos to "foto", videos to "video").filter { it.first > 0 }
+        .joinToString(" y ") { (n, que) -> if (n == 1) "1 $que" else "$n ${que}s" }.oNada()
 }
 
 /**

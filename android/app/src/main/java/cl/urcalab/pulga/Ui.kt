@@ -494,13 +494,13 @@ fun retrato(base64: String?): Bitmap? =
 /** De una sola, para guardarla dentro de un registro. Entrega nulo si se elige quitar la [actual]. */
 fun MainActivity.elegirFoto(maximo: Int, marco: Marco, actual: String?, listo: (String?) -> Unit) {
     fun entregar(jpg: ByteArray) = listo(java.util.Base64.getEncoder().encodeToString(jpg))
-    fun traer(camara: Boolean) = pedirFotos(camara, maximo, hecho = SOLO_AQUI, marco = marco) { entregar(it[0]) }
+    fun traer(origen: Origen) = pedirFotos(origen, maximo, hecho = SOLO_AQUI, marco = marco) { entregar(it[0].jpg) }
     val opciones = ArrayList<Pair<String, () -> Unit>>()
     if (actual != null) opciones += "Encuadrar" to {
         encuadrarDeNuevo(this, java.util.Base64.getDecoder().decode(actual), marco, ::entregar)
     }
-    opciones += "Sacar foto" to { traer(camara = true) }
-    opciones += "Elegir de la galería" to { traer(camara = false) }
+    opciones += "Sacar foto" to { traer(Origen.FOTO) }
+    opciones += "Elegir de la galería" to { traer(Origen.GALERIA) }
     if (actual != null) opciones += "Quitar foto" to { listo(null) }
     AlertDialog.Builder(this).setItems(opciones.map { it.first }.toTypedArray()) { _, i -> opciones[i].second() }.show()
 }
@@ -530,17 +530,21 @@ private fun MainActivity.fotoDeHecho(id: String, ancho: Int, alto: Int): ImageVi
     }
 
 /** Pregunta de dónde sacarlas. Con [hecho], sobreviven a que el teléfono cierre Pulga por la cámara. */
-fun MainActivity.sumarFotos(quedan: Int, hecho: String? = null, agregar: (List<ByteArray>) -> Unit) {
-    AlertDialog.Builder(this).setItems(arrayOf("Sacar foto", "Elegir de la galería")) { _, i ->
-        pedirFotos(camara = i == 0, FotoHecho.LADO, quedan, hecho, listo = agregar)
+fun MainActivity.sumarFotos(quedan: Int, hecho: String? = null, agregar: (List<Captura>) -> Unit) {
+    AlertDialog.Builder(this).setItems(arrayOf("Sacar foto", "Grabar video", "Elegir de la galería")) { _, i ->
+        pedirFotos(Origen.entries[i], FotoHecho.LADO, quedan, hecho, conVideo = true, listo = agregar)
     }.show()
 }
 
+/** «Video 2 de 3». */
+private fun Pulga.nombreDeFoto(i: Int, ids: List<String>) =
+    "${if (esVideo(ids[i])) "Video" else "Foto"} ${i + 1} de ${ids.size}"
+
 private const val LADO_TIRA = 104
 
-/** Una fila que se desplaza, con el recuadro para sumar fotos al final. */
+/** Una fila que se desplaza, con el recuadro para sumar fotos y videos al final. */
 private fun LinearLayout.tira(
-    act: MainActivity, hay: Int, hecho: String?, agregar: ((List<ByteArray>) -> Unit)?, fotos: LinearLayout.() -> Unit,
+    act: MainActivity, hay: Int, hecho: String?, agregar: ((List<Captura>) -> Unit)?, fotos: LinearLayout.() -> Unit,
 ) {
     poner(HorizontalScrollView(act).apply {
         isHorizontalScrollBarEnabled = false
@@ -550,7 +554,7 @@ private fun LinearLayout.tira(
                 gravity = Gravity.CENTER
                 background = act.forma(SUAVE, 14)
                 poner(act.icono(Icono.CAMARA, 26f, ACENTO))
-                poner(act.texto(if (hay == 0) "Agregar fotos" else "Agregar", 14f, ACENTO, NEGRITA).apply {
+                poner(act.texto(if (hay == 0) "Fotos o videos" else "Agregar", 14f, ACENTO, NEGRITA).apply {
                     gravity = Gravity.CENTER
                 }, arriba = 4)
                 setOnClickListener { act.sumarFotos(FotoHecho.MAXIMAS - hay, hecho, agregar) }
@@ -560,18 +564,20 @@ private fun LinearLayout.tira(
 }
 
 /** Fotos de algo que todavía no se guarda. Tocar una la quita. */
-fun LinearLayout.fotosNuevas(act: MainActivity, jpgs: MutableList<ByteArray>, cambio: () -> Unit) =
-    tira(act, jpgs.size, null, { nuevas -> jpgs += nuevas; cambio() }) {
-        jpgs.forEachIndexed { i, jpg ->
+fun LinearLayout.fotosNuevas(act: MainActivity, nuevas: MutableList<Captura>, cambio: () -> Unit) =
+    tira(act, nuevas.size, null, { otras -> nuevas += otras; cambio() }) {
+        nuevas.forEachIndexed { i, nueva ->
+            val quitar = if (nueva.video != null) "Quitar video" else "Quitar foto"
             poner(ImageView(act).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = act.forma(SUAVE, 14)
                 outlineProvider = ViewOutlineProvider.BACKGROUND
                 clipToOutline = true
-                setImageBitmap(abrirEncuadrada(jpg, muestra = 4))
-                contentDescription = "Quitar foto ${i + 1} de ${jpgs.size}"
+                setImageBitmap(abrirEncuadrada(nueva.jpg, muestra = 4))
+                if (nueva.video != null) foreground = SenalVideo(act, 38)
+                contentDescription = "$quitar ${i + 1} de ${nuevas.size}"
                 setOnClickListener {
-                    AlertDialog.Builder(act).setItems(arrayOf("Quitar foto")) { _, _ -> jpgs -= jpg; cambio() }.show()
+                    AlertDialog.Builder(act).setItems(arrayOf(quitar)) { _, _ -> nuevas -= nueva; cambio() }.show()
                 }
             }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
         }
@@ -591,14 +597,16 @@ fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>) {
     fun LinearLayout.foto(i: Int, w: Int, h: Int, arriba: Int = 0, antes: Int = 0) {
         val foto = act.fotoDeHecho(ids[i], w, h)
         val sobran = ids.size - 3
-        val v = if (i < 2 || sobran < 1) foto.apply { contentDescription = "Foto ${i + 1} de ${ids.size}" }
-        else FrameLayout(act).apply {
+        val v = if (i < 2 || sobran < 1) foto.apply {
+            contentDescription = act.pulga.nombreDeFoto(i, ids)
+            if (act.pulga.esVideo(ids[i])) foreground = SenalVideo(act, 52)
+        } else FrameLayout(act).apply {
             addView(foto, LLENO, LLENO)
             addView(act.texto("+$sobran", 28f, Color.WHITE, NEGRITA).apply {
                 gravity = Gravity.CENTER
                 background = act.forma(0x80000000.toInt(), 14)
             }, LLENO, LLENO)
-            contentDescription = "Ver las ${ids.size} fotos"
+            contentDescription = "Ver las ${ids.size}"
         }
         v.setOnClickListener { verFotos(act, ids, ids[i]) }
         poner(v, w, h, arriba = arriba, antes = antes)
@@ -618,12 +626,13 @@ fun LinearLayout.muestraFotos(act: MainActivity, ids: List<String>) {
 
 /** Las fotos de algo que se hizo, con el botón para sumar otras al final. */
 fun LinearLayout.tiraFotos(
-    act: MainActivity, ids: List<String>, agregar: ((List<ByteArray>) -> Unit)?,
+    act: MainActivity, ids: List<String>, agregar: ((List<Captura>) -> Unit)?,
     sePuedeQuitar: (String) -> Boolean, quitar: (String) -> Unit, hecho: String? = null,
 ) = tira(act, ids.size, hecho, agregar) {
     ids.forEachIndexed { i, id ->
         poner(act.fotoDeHecho(id, LADO_TIRA, LADO_TIRA).apply {
-            contentDescription = "Foto ${i + 1} de ${ids.size}"
+            contentDescription = act.pulga.nombreDeFoto(i, ids)
+            if (act.pulga.esVideo(id)) foreground = SenalVideo(act, 38)
             setOnClickListener { verFotos(act, ids, id, sePuedeQuitar, quitar) }
         }, LADO_TIRA, LADO_TIRA, antes = if (i == 0) 0 else 10)
     }
@@ -639,7 +648,8 @@ private fun verFotos(
     lateinit var hoja: Hoja
     lateinit var mostrar: () -> Unit
     val borrar = act.botonIcono(Icono.BORRAR, "Borrar foto", ROJO) {
-        act.preguntar("¿Borrar la foto?", "No se puede recuperar.", "Borrar") {
+        val pregunta = if (act.pulga.esVideo(ids[i])) "¿Borrar el video?" else "¿Borrar la foto?"
+        act.preguntar(pregunta, "No se puede recuperar.", "Borrar") {
             quitar(ids.removeAt(i))
             // Queda a la vista la que sigue, o la anterior si era la última.
             i = minOf(i, ids.size - 1)
@@ -664,10 +674,12 @@ private fun verFotos(
     hoja.cuerpo.llenar(act, fotos)
     mostrar = {
         val id = ids[i]
-        if (ids.size > 1) hoja.titulo.text = "${i + 1} de ${ids.size}" else hoja.titulo.text = "Foto"
+        val esVideo = act.pulga.esVideo(id)
+        hoja.titulo.text = if (ids.size > 1) "${i + 1} de ${ids.size}" else if (esVideo) "Video" else "Foto"
         borrar.visibility = if (sePuedeQuitar(id)) View.VISIBLE else View.GONE
+        borrar.contentDescription = if (esVideo) "Borrar video" else "Borrar foto"
         val suya = act.pulga.hogar?.get(id)?.let(::FotoHecho)
-        encuadrar.visibility = if (suya != null && act.pulga.puedeBorrar(suya)) View.VISIBLE else View.INVISIBLE
+        encuadrar.visibility = if (suya != null && !esVideo && act.pulga.puedeBorrar(suya)) View.VISIBLE else View.INVISIBLE
         val espera = act.texto("Cargando…", color = GRIS).apply {
             gravity = Gravity.CENTER
             margen(32)
@@ -676,8 +688,9 @@ private fun verFotos(
             animate().alpha(1f).startDelay = 400
         }
         fotos.cuadro.removeAllViews()
-        fotos.cuadro.addView(espera, LLENO, LLENO)
-        act.telefono.foto(id) { b ->
+        if (esVideo) fotos.cuadro.addView(VideoDeHecho(act, id, act.pulga.nombreDeFoto(i, ids)), LLENO, LLENO)
+        else fotos.cuadro.addView(espera, LLENO, LLENO)
+        if (!esVideo) act.telefono.foto(id) { b ->
             when {
                 // Mientras bajaba se pasó a otra.
                 ids.getOrNull(i) != id -> {}

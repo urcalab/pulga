@@ -129,18 +129,48 @@ struct Almacen {
     try jpg.write(to: c.appending(path: id), options: .atomic)
   }
 
+  /// El video de una portada, si está en el teléfono.
+  func video(_ id: String, de hogar: String) -> URL? {
+    [sinSubir(hogar), subidas(hogar)].map { $0.appending(path: FotoHecho.delVideo(id)) }
+      .first { FileManager.default.fileExists(atPath: $0.path) }
+  }
+
+  /// Lo mueve desde `origen`: no queda copia allá.
+  func guardarVideo(_ origen: URL, _ id: String, de hogar: String, subido: Bool = false) throws {
+    let c = subido ? subidas(hogar) : sinSubir(hogar)
+    try FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
+    let destino = c.appending(path: FotoHecho.delVideo(id))
+    try? FileManager.default.removeItem(at: destino)
+    try FileManager.default.moveItem(at: origen, to: destino)
+  }
+
   func fotoSubida(_ id: String, de hogar: String) {
     try? FileManager.default.removeItem(at: sinSubir(hogar).appending(path: id))
   }
 
   func borrarFoto(_ id: String, de hogar: String) {
     for c in [sinSubir(hogar), subidas(hogar)] {
-      try? FileManager.default.removeItem(at: c.appending(path: id))
+      for nombre in [id, FotoHecho.delVideo(id)] {
+        try? FileManager.default.removeItem(at: c.appending(path: nombre))
+      }
     }
   }
 
-  func fotosSinSubir(_ hogar: String) -> [String] { nombres(sinSubir(hogar)) }
-  func fotosGuardadas(_ hogar: String) -> [String] { nombres(sinSubir(hogar)) + nombres(subidas(hogar)) }
+  func fotosSinSubir(_ hogar: String) -> [String] {
+    nombres(sinSubir(hogar)).filter { !$0.hasSuffix(FotoHecho.sufijo) }
+  }
+  /// Los ids de sus portadas.
+  func videosSinSubir(_ hogar: String) -> [String] { videos(sinSubir(hogar)) }
+  func fotosGuardadas(_ hogar: String) -> [String] {
+    let todas = [sinSubir(hogar), subidas(hogar)].flatMap { c in
+      videos(c) + nombres(c).filter { !$0.hasSuffix(FotoHecho.sufijo) }
+    }
+    return Set(todas).sorted()
+  }
+
+  private func videos(_ c: URL) -> [String] {
+    nombres(c).filter { $0.hasSuffix(FotoHecho.sufijo) }.map { String($0.dropLast(FotoHecho.sufijo.count)) }
+  }
 
   private func nombres(_ c: URL) -> [String] {
     ((try? FileManager.default.contentsOfDirectory(atPath: c.path)) ?? []).sorted()

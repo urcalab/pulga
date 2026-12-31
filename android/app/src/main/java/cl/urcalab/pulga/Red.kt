@@ -1,6 +1,8 @@
 package cl.urcalab.pulga
 
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONException
@@ -21,28 +23,50 @@ interface Red {
     fun subir(ruta: String, token: String, datos: ByteArray): Respuesta
     /** Nulo si no está. */
     fun bajar(ruta: String, token: String): ByteArray?
+    /** Un video ya cifrado, de archivo a archivo. */
+    fun subir(ruta: String, token: String, archivo: File): Respuesta
+    /** Falso si no está. */
+    fun bajar(ruta: String, token: String, en: File): Boolean
 }
 
 class RedPulga(private val espera: Int = 20_000) : Red {
     override fun pedir(metodo: String, ruta: String, token: String, cuerpo: JSONObject?) =
-        respuesta(mandar(metodo, ruta, token, "application/json", cuerpo?.toString()?.toByteArray()))
+        mandar(metodo, ruta, token, "application/json", cuerpo?.toString()?.toByteArray(), ::respuesta)
 
     override fun subir(ruta: String, token: String, datos: ByteArray) =
-        respuesta(mandar("PUT", ruta, token, "application/octet-stream", datos))
+        mandar("PUT", ruta, token, BYTES, datos, ::respuesta)
 
     override fun bajar(ruta: String, token: String) =
-        mandar("GET", ruta, token).takeIf { it.first == 200 }?.second
+        mandar("GET", ruta, token) { estado, r -> if (estado == 200) r?.readBytes() else null }
 
-    private fun respuesta(r: Pair<Int, ByteArray>) = try {
-        Respuesta(r.first, JSONObject(r.second.decodeToString()))
+    override fun subir(ruta: String, token: String, archivo: File) = archivo.inputStream().use {
+        mandar("PUT", ruta, token, BYTES, archivo.length(), it, ::respuesta)
+    }
+
+    override fun bajar(ruta: String, token: String, en: File) = mandar("GET", ruta, token) { estado, r ->
+        if (estado != 200 || r == null) false
+        else {
+            en.outputStream().use { r.copyTo(it) }
+            true
+        }
+    }
+
+    private fun respuesta(estado: Int, r: InputStream?) = try {
+        Respuesta(estado, JSONObject(r?.readBytes()?.decodeToString().orEmpty()))
     } catch (e: JSONException) {
         // Una respuesta que no es JSON viene de otro lado, como el wifi de un hotel.
         throw IOException(e)
     }
 
-    private fun mandar(
+    private fun <T> mandar(
         metodo: String, ruta: String, token: String, tipo: String = "", cuerpo: ByteArray? = null,
-    ): Pair<Int, ByteArray> {
+        leer: (Int, InputStream?) -> T,
+    ) = mandar(metodo, ruta, token, tipo, cuerpo?.size?.toLong() ?: 0, cuerpo?.inputStream(), leer)
+
+    private fun <T> mandar(
+        metodo: String, ruta: String, token: String, tipo: String, largo: Long, cuerpo: InputStream?,
+        leer: (Int, InputStream?) -> T,
+    ): T {
         val c = URL("https://pulga.urcalab.com/v1/$ruta").openConnection() as HttpURLConnection
         try {
             c.requestMethod = metodo
@@ -53,14 +77,15 @@ class RedPulga(private val espera: Int = 20_000) : Red {
             if (cuerpo != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", tipo)
-                c.setFixedLengthStreamingMode(cuerpo.size)
-                c.outputStream.use { it.write(cuerpo) }
+                c.setFixedLengthStreamingMode(largo)
+                c.outputStream.use { cuerpo.copyTo(it) }
             }
             val estado = c.responseCode
-            return estado to
-                ((if (estado < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0))
+            return (if (estado < 400) c.inputStream else c.errorStream).use { leer(estado, it) }
         } finally {
             c.disconnect()
         }
     }
+
+    private companion object { const val BYTES = "application/octet-stream" }
 }

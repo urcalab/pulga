@@ -100,6 +100,37 @@ struct Cifrado {
   func cerrarFoto(_ jpg: Data, id: String) throws -> Data { try cerrar(jpg, "\(id).jpg") }
   func abrirFoto(_ contenido: Data, id: String) -> Data? { abrir(contenido, "\(id).jpg") }
 
+  /// Un video va por trozos y de un archivo a otro, para que no tenga que caber en la memoria.
+  /// Cada uno dice cuál es y de cuántos: así no se puede cortar ni desordenar.
+  func cerrarVideo(_ de: URL, en a: URL, id: String) throws {
+    try porTrozos(de, a, Self.trozo) { try cerrar($0, "\(id).mp4/\($1)/\($2)") }
+  }
+  func abrirVideo(_ de: URL, en a: URL, id: String) throws {
+    try porTrozos(de, a, Self.trozo + 28) {
+      guard let abierto = abrir($0, "\(id).mp4/\($1)/\($2)") else { throw CocoaError(.fileReadCorruptFile) }
+      return abierto
+    }
+  }
+  /// Cerrado mide 28 más: 12 del principio y 16 del sello.
+  private static let trozo = 1 << 20
+
+  private func porTrozos(_ de: URL, _ a: URL, _ cuanto: Int, _ pasar: (Data, Int, Int) throws -> Data) throws {
+    let entrada = try FileHandle(forReadingFrom: de)
+    defer { try? entrada.close() }
+    let total = Int(try entrada.seekToEnd())
+    try entrada.seek(toOffset: 0)
+    try Data().write(to: a)
+    let salida = try FileHandle(forWritingTo: a)
+    defer { try? salida.close() }
+    let trozos = (total + cuanto - 1) / cuanto
+    guard trozos > 0 else { throw CocoaError(.fileReadCorruptFile) }
+    for i in 0..<trozos {
+      try autoreleasepool {
+        try salida.write(contentsOf: pasar(try entrada.read(upToCount: cuanto) ?? Data(), i, trozos))
+      }
+    }
+  }
+
   private func cerrar(_ datos: Data, _ nombre: String) throws -> Data {
     try AES.GCM.seal(datos, using: clave, authenticating: Data("\(hogar)/\(nombre)".utf8)).combined!
   }

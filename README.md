@@ -26,7 +26,7 @@ después del `#`, así que el navegador nunca la manda al servidor.
 | Rol | Ve | Cambia |
 | --- | --- | --- |
 | Dueño/a | Todo | Todo, e invita |
-| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace, le suma fotos y pone la suya |
+| Cuidador/a | Todo menos fotos de documentos | Marca lo que hace, le suma fotos y videos y pone la suya |
 | Veterinaria/o | Todo | La ficha, la salud, el peso y los veterinarios, y pone su foto |
 
 Cada persona usa un solo teléfono: al entrar con otro, el anterior se desconecta. Se puede invitar
@@ -50,7 +50,7 @@ aparte de la rutina.
 
 ## Corregir lo marcado
 
-Tocar algo abre sus datos: la hora, la nota, las fotos y, en un paseo, los minutos, el pipí y el popó.
+Tocar algo abre sus datos: la hora, la nota, las fotos y videos y, en un paseo, los minutos, el pipí y el popó.
 Si aún no está marcado, sirve para marcarlo con esos datos, como un paseo que ya se dio. Cada quien corrige lo suyo y un dueño, lo de todos y también quién lo hizo. Se guarda el
 mismo `hecho` con su id, y solo si algo cambió.
 
@@ -60,9 +60,9 @@ Un dueño desliza una tarea a la izquierda y sale solo de ese día. Es un regist
 (`rutina`, `fecha` y `persona`) con id `no-<rutina>-<fecha>`, para que dos teléfonos no la quiten dos
 veces. La rutina no cambia, y si alguien igual la hizo, se ve.
 
-## Las fotos
+## Las fotos y los videos
 
-Antes de guardarse, todas pasan por «Encuadrar»: se mueven, se acercan y se giran dentro del marco en
+Antes de guardarse, las fotos pasan por «Encuadrar»: se mueven, se acercan y se giran dentro del marco en
 que se van a ver. Es un círculo para la mascota y las personas, 1,6 a 1 para la manada, y en el resto
 lo elige quien la sube: completa, cuadrada, horizontal o vertical.
 
@@ -88,7 +88,20 @@ sistema y se vuelve a bajar si hace falta. Sin manada, las fotos no salen del te
 La encuadra o la borra quien la sacó o un dueño. Al borrarla, el servidor la saca de R2 un minuto
 después, con una alarma que reintenta si falla.
 
-Las de perfil son chicas y van dentro de un registro cifrado, como el resto de los datos:
+Un video dura hasta un minuto: de uno más largo se elige desde dónde. El teléfono lo deja en 720p,
+H.264 y unos 2 Mbps (16 MB el minuto), sin la ubicación. En Android lo hace `Achicador.kt`, a mano,
+porque la biblioteca que lo resuelve pesa más que toda la app.
+
+Se guarda como una foto más: el registro `foto-paseo` lleva `video` en `true`, la imagen es la
+portada, y el video va en otro archivo con el mismo id terminado en `-video`. Una versión que no los
+conoce muestra la portada. Se cifra por trozos de 1 MB, porque entero no cabe en la memoria de un
+teléfono: cada trozo lleva autenticado `<manada>/<id>.mp4/<número>/<cuántos son>`.
+
+Sube aparte de la sincronización, para que lo que se marca no lo espere, y se baja al abrirlo. Hay
+2 GB por manada solo para videos, unas dos horas. Si se llenan, los nuevos quedan en el teléfono que
+los grabó hasta que se borre alguno. Borrar la portada borra también el video.
+
+Las fotos de perfil son chicas y van dentro de un registro cifrado, como el resto de los datos:
 
 | Foto | Registro | Quién la pone |
 | --- | --- | --- |

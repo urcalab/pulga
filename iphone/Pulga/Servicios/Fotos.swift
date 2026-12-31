@@ -46,10 +46,11 @@ struct PedirFotos<Etiqueta: View>: View {
   var marco = Marco.libre
   /// Cuántas se pueden elegir de una vez.
   var cuantas = 1
+  var conVideo = false
   /// La que ya está puesta, si hay.
   var actual: (() -> Data?)?
   var quitar: (() -> Void)?
-  let alElegir: ([Data]) -> Void
+  let alElegir: ([Captura]) -> Void
   @ViewBuilder let etiqueta: Etiqueta
 
   @State private var preguntando = false
@@ -60,14 +61,15 @@ struct PedirFotos<Etiqueta: View>: View {
       .confirmationDialog("Foto", isPresented: $preguntando) {
         if actual != nil { Button("Encuadrar") { origen = .guardada } }
         if UIImagePickerController.isSourceTypeAvailable(.camera) {
-          Button("Sacar foto") { origen = .camara }
+          Button(conVideo ? "Sacar foto o video" : "Sacar foto") { origen = .camara }
         }
         Button("Elegir de la galería") { origen = .galeria }
         if let quitar { Button("Quitar foto", role: .destructive, action: quitar) }
       }
       .fullScreenCover(item: $origen) {
         TraerFotos(
-          origen: $0, maximo: maximo, marco: marco, cuantas: cuantas, guardada: actual ?? { nil }, alElegir: alElegir)
+          origen: $0, maximo: maximo, marco: marco, cuantas: cuantas, conVideo: conVideo,
+          guardada: actual ?? { nil }, alElegir: alElegir)
       }
   }
 }
@@ -83,7 +85,7 @@ struct ElegirFoto<Etiqueta: View>: View {
     PedirFotos(
       maximo: maximo, marco: marco, actual: jpg == nil ? nil : { jpg.flatMap { Data(base64Encoded: $0) } },
       quitar: jpg == nil ? nil : { jpg = nil },
-      alElegir: { jpg = $0.first?.base64EncodedString() }) { etiqueta }
+      alElegir: { jpg = $0.first?.jpg.base64EncodedString() }) { etiqueta }
   }
 }
 
@@ -246,9 +248,10 @@ private struct Abierta: Identifiable { let id: String }
 /// Las fotos de algo que se hizo, con el botón para sumar otras al final.
 struct TiraFotos: View {
   let ids: [String]
-  var agregar: (([Data]) -> Void)?
+  var agregar: (([Captura]) -> Void)?
   var sePuedeQuitar: (String) -> Bool = { _ in true }
   let quitar: (String) -> Void
+  @Environment(Pulga.self) private var pulga
   @State private var abierta: Abierta?
 
   private let lado: CGFloat = 104
@@ -257,8 +260,10 @@ struct TiraFotos: View {
     ScrollView(.horizontal) {
       HStack(spacing: 10) {
         ForEach(Array(ids.enumerated()), id: \.element) { i, id in
-          Button { abierta = Abierta(id: id) } label: { FotoDeHecho(id: id, lado: lado) }
-            .accessibilityLabel("Foto \(i + 1) de \(ids.count)")
+          Button { abierta = Abierta(id: id) } label: {
+            FotoDeHecho(id: id, lado: lado).overlay { if pulga.esVideo(id) { IconoVideo(lado: 38) } }
+          }
+          .accessibilityLabel(pulga.nombreDeFoto(i, de: ids))
         }
         if let agregar { MasFotos(hay: ids.count, lado: lado, alElegir: agregar) }
       }
@@ -270,18 +275,25 @@ struct TiraFotos: View {
   }
 }
 
-/// El recuadro para sumar fotos. Desaparece al llegar al máximo.
+extension Pulga {
+  /// «Video 2 de 3».
+  fileprivate func nombreDeFoto(_ i: Int, de ids: [String]) -> String {
+    "\(esVideo(ids[i]) ? "Video" : "Foto") \(i + 1) de \(ids.count)"
+  }
+}
+
+/// El recuadro para sumar fotos y videos. Desaparece al llegar al máximo.
 private struct MasFotos: View {
   let hay: Int
   let lado: CGFloat
-  let alElegir: ([Data]) -> Void
+  let alElegir: ([Captura]) -> Void
 
   var body: some View {
     if hay < FotoHecho.maximas {
-      PedirFotos(maximo: FotoHecho.lado, cuantas: FotoHecho.maximas - hay, alElegir: alElegir) {
+      PedirFotos(maximo: FotoHecho.lado, cuantas: FotoHecho.maximas - hay, conVideo: true, alElegir: alElegir) {
         VStack(spacing: 6) {
           Image(systemName: "camera.fill").font(.title3)
-          Text(hay == 0 ? "Agregar fotos" : "Agregar").font(.subheadline.weight(.semibold))
+          Text(hay == 0 ? "Fotos o videos" : "Agregar").font(.subheadline.weight(.semibold))
             .multilineTextAlignment(.center)
         }
         // El cuadro mide siempre lo mismo.
@@ -296,27 +308,28 @@ private struct MasFotos: View {
 
 /// Fotos de algo que todavía no se guarda. Tocar una la quita.
 struct FotosNuevas: View {
-  @Binding var jpgs: [Data]
+  @Binding var nuevas: [Captura]
   private let lado: CGFloat = 104
 
   var body: some View {
     ScrollView(.horizontal) {
       HStack(spacing: 10) {
-        ForEach(Array(jpgs.enumerated()), id: \.element) { i, jpg in
-          Button { jpgs.remove(at: i) } label: {
-            Image(uiImage: abrirEncuadrada(jpg) ?? UIImage()).resizable().scaledToFill()
+        ForEach(Array(nuevas.enumerated()), id: \.element.jpg) { i, nueva in
+          Button { nuevas.remove(at: i) } label: {
+            Image(uiImage: abrirEncuadrada(nueva.jpg) ?? UIImage()).resizable().scaledToFill()
               .frame(width: lado, height: lado)
               .clipShape(.rect(cornerRadius: 14))
+              .overlay { if nueva.video != nil { IconoVideo(lado: 38) } }
               .overlay(alignment: .topTrailing) {
                 Image(systemName: "xmark.circle.fill").font(.title3)
                   .symbolRenderingMode(.palette).foregroundStyle(.white, Color.tinta).padding(6)
               }
           }
-          .accessibilityLabel("Quitar foto \(i + 1) de \(jpgs.count)")
+          .accessibilityLabel("Quitar \(nueva.video == nil ? "foto" : "video") \(i + 1) de \(nuevas.count)")
         }
-        MasFotos(hay: jpgs.count, lado: lado) { nuevas in
-          // La misma foto dos veces no aporta nada.
-          jpgs += nuevas.filter { !jpgs.contains($0) }
+        MasFotos(hay: nuevas.count, lado: lado) { otras in
+          // La misma dos veces no aporta nada.
+          nuevas += otras.filter { o in !nuevas.contains { $0.jpg == o.jpg } }
         }
       }
       .buttonStyle(.plain)
@@ -358,6 +371,7 @@ struct MuestraFotos: View {
   private func foto(_ i: Int, sobran: Int = 0) -> some View {
     Button { abierta = Abierta(id: ids[i]) } label: {
       FotoDeHecho(id: ids[i], lado: 400, llena: true)
+        .overlay { if pulga.esVideo(ids[i]), sobran < 1 { IconoVideo() } }
         .overlay {
           if sobran > 0 {
             Text("+\(sobran)").font(.title.weight(.heavy)).foregroundStyle(.white)
@@ -366,7 +380,7 @@ struct MuestraFotos: View {
           }
         }
     }
-    .accessibilityLabel(sobran > 0 ? "Ver las \(ids.count) fotos" : "Foto \(i + 1) de \(ids.count)")
+    .accessibilityLabel(sobran > 0 ? "Ver las \(ids.count)" : pulga.nombreDeFoto(i, de: ids))
   }
 }
 
@@ -382,8 +396,9 @@ private struct VerFotos: View {
   /// La que se está encuadrando, con el encuadre que tiene ahora.
   @State private var porEncuadrar: Data?
 
+  private var esVideo: Bool { pulga.esVideo(actual) }
   private var puedeEncuadrar: Bool {
-    pulga.hogar?[actual].map { pulga.puedeBorrar(FotoHecho(r: $0)) } ?? false
+    !esVideo && pulga.hogar?[actual].map { pulga.puedeBorrar(FotoHecho(r: $0)) } ?? false
   }
 
   private func encuadrar() async {
@@ -405,13 +420,13 @@ private struct VerFotos: View {
   var body: some View {
     NavigationStack {
       PasaFotos(ids: ids, actual: $actual, cerrar: { cerrar() })
-        .navigationTitle(ids.count > 1 ? "\((numero ?? 0) + 1) de \(ids.count)" : "Foto")
+        .navigationTitle(ids.count > 1 ? "\((numero ?? 0) + 1) de \(ids.count)" : esVideo ? "Video" : "Foto")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           if sePuedeQuitar(actual) {
             ToolbarItem(placement: .cancellationAction) {
-              Button("Borrar foto", systemImage: "trash") { confirmando = true }
-                .alert("¿Borrar la foto?", isPresented: $confirmando) {
+              Button(esVideo ? "Borrar video" : "Borrar foto", systemImage: "trash") { confirmando = true }
+                .alert(esVideo ? "¿Borrar el video?" : "¿Borrar la foto?", isPresented: $confirmando) {
                   Button("Cancelar", role: .cancel) {}
                   Button("Borrar", role: .destructive, action: borrar)
                 } message: {
@@ -430,7 +445,7 @@ private struct VerFotos: View {
     .presentationBackground(.white)
     .fullScreenCover(isPresented: Binding { porEncuadrar != nil } set: { if !$0 { porEncuadrar = nil } }) {
       TraerFotos(origen: .guardada, maximo: FotoHecho.lado, guardada: { porEncuadrar }) {
-        pulga.encuadrar(actual, $0[0])
+        pulga.encuadrar(actual, $0[0].jpg)
       }
     }
   }
@@ -442,6 +457,7 @@ private struct PasaFotos: View {
   let ids: [String]
   @Binding var actual: String
   let cerrar: () -> Void
+  @Environment(Pulga.self) private var pulga
   @State private var agrandada = false
   @GestureState(resetTransaction: Transaction(animation: .snappy)) private var corrida: CGFloat = 0
 
@@ -466,10 +482,14 @@ private struct PasaFotos: View {
         ForEach(Array(ids.enumerated()), id: \.element) { n, id in
           // Las de al lado, para que ya estén cuando asoman.
           if abs(n - i) <= 1 {
-            FotoDeHecho(
-              id: id, nombre: "Foto \(n + 1) de \(ids.count)",
-              alAgrandar: { if n == i { agrandada = $0 } }
-            )
+            Group {
+              let nombre = pulga.nombreDeFoto(n, de: ids)
+              if pulga.esVideo(id) {
+                VideoDeHecho(id: id, nombre: nombre, aLaVista: n == i)
+              } else {
+                FotoDeHecho(id: id, nombre: nombre, alAgrandar: { if n == i { agrandada = $0 } })
+              }
+            }
             .frame(width: caja.size.width, height: caja.size.height)
             .offset(x: CGFloat(n - i) * caja.size.width + corrida)
             .accessibilityHidden(n != i)

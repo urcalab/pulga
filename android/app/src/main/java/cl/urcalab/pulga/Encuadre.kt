@@ -1,7 +1,9 @@
 package cl.urcalab.pulga
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,16 +13,23 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.LayerDrawable
+import android.util.Log
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.SeekBar
+import android.widget.TextView
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Dónde se va a ver la foto. */
 enum class Marco {
@@ -85,8 +94,11 @@ fun abrirEncuadrada(jpg: ByteArray, r: Recorte? = null, muestra: Int = 1): Bitma
         Math.round(z.alto * foto.height).coerceIn(1, foto.height - y))
 }
 
-/** Con [r], parte como quedó la última vez. */
-private class PorEncuadrar(foto: Bitmap, val marco: Marco, r: Recorte? = null) {
+/** Una foto o, si trae [video], la portada de uno. */
+class Elegida(val foto: Bitmap, val video: VideoOriginal? = null)
+
+/** Con [r], parte como quedó la última vez. Un video se guarda completo: de él solo se elige qué minuto. */
+private class PorEncuadrar(foto: Bitmap, val marco: Marco, r: Recorte? = null, val video: VideoOriginal? = null) {
     /** Los cuartos de vuelta que lleva [foto]. */
     private var giro = r?.giro ?: 0
     var foto = foto.girada(giro)
@@ -130,29 +142,30 @@ private class PorEncuadrar(foto: Bitmap, val marco: Marco, r: Recorte? = null) {
         // Las del día van aparte y pueden pesar más: recortada, se guarda más grande para que no se vea borrosa.
         val aparte = maximo >= FotoHecho.LADO
         var lado = if (aparte) minOf(LADO_DE_TRABAJO.toFloat(), maximo / maxOf(zona.ancho, zona.alto)) else maximo.toFloat()
-        var jpg = achicada(lado)
+        var jpg = foto.jpg(lado)
         // Dentro de un registro crece 16/9 al cifrarse, y uno de más de 1,5 MB no les llega a los demás.
         while (!aparte && jpg.size > 800_000) {
             lado *= 0.8f
-            jpg = achicada(lado)
+            jpg = foto.jpg(lado)
         }
         return conRecorte(jpg, Recorte(0, zona))
     }
+}
 
-    private fun achicada(lado: Float): ByteArray {
-        val escala = minOf(1f, lado / maxOf(foto.width, foto.height))
-        val (ancho, alto) = maxOf(1, Math.round(foto.width * escala)) to maxOf(1, Math.round(foto.height * escala))
-        var trozo = foto
-        // De a mitades: de una sola vez los bordes quedan dentados.
-        while (trozo.width >= ancho * 2) trozo = Bitmap.createScaledBitmap(trozo, trozo.width / 2, maxOf(1, trozo.height / 2), true)
-        val lista = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
-        Canvas(lista).apply {
-            // Una con transparencia no queda con el fondo negro.
-            drawColor(Color.WHITE)
-            drawBitmap(trozo, null, Rect(0, 0, ancho, alto), Paint(Paint.FILTER_BITMAP_FLAG))
-        }
-        return ByteArrayOutputStream().also { lista.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
+/** El lado mayor queda de [lado], o menos si ya era más chica. */
+fun Bitmap.jpg(lado: Float): ByteArray {
+    val escala = minOf(1f, lado / maxOf(width, height))
+    val (ancho, alto) = maxOf(1, Math.round(width * escala)) to maxOf(1, Math.round(height * escala))
+    var trozo = this
+    // De a mitades: de una sola vez los bordes quedan dentados.
+    while (trozo.width >= ancho * 2) trozo = Bitmap.createScaledBitmap(trozo, trozo.width / 2, maxOf(1, trozo.height / 2), true)
+    val lista = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
+    Canvas(lista).apply {
+        // Una con transparencia no queda con el fondo negro.
+        drawColor(Color.WHITE)
+        drawBitmap(trozo, null, Rect(0, 0, ancho, alto), Paint(Paint.FILTER_BITMAP_FLAG))
     }
+    return ByteArrayOutputStream().also { lista.compress(Bitmap.CompressFormat.JPEG, 72, it) }.toByteArray()
 }
 
 /** Se mueve con un dedo y se acerca con dos. Lo que queda dentro del marco es lo que se ve. */
@@ -299,11 +312,55 @@ class Escuadras(c: Context, tocar: () -> Unit) : View(c) {
 
 /** Encuadra las fotos elegidas y las entrega listas para guardar. */
 fun encuadrar(
-    act: MainActivity, elegidas: List<Bitmap>, marco: Marco, maximo: Int, deCamara: Boolean,
-    listo: (List<ByteArray>) -> Unit,
+    act: MainActivity, elegidas: List<Elegida>, marco: Marco, maximo: Int, deCamara: Boolean,
+    listo: (List<Captura>) -> Unit,
 ) {
-    val fotos = elegidas.map { PorEncuadrar(it, marco) }
-    encuadrar(act, fotos, marco, deCamara, { fotos.map { it.jpg(maximo) } }, listo)
+    val fotos = elegidas.map { PorEncuadrar(it.foto, marco, video = it.video) }
+    // Si son solo videos que caben enteros, no hay nada que decidir.
+    if (fotos.all { it.video != null && it.video.dura < VideoOriginal.MAXIMO + 1000 }) preparar(act, fotos, maximo, listo)
+    else encuadrar(act, fotos, marco, deCamara) { preparar(act, fotos, maximo, listo) }
+}
+
+/** Un video se demora: se ve cuánto lleva y se puede cancelar. */
+private fun preparar(act: MainActivity, fotos: List<PorEncuadrar>, maximo: Int, listo: (List<Captura>) -> Unit) {
+    if (fotos.none { it.video != null }) return act.telefono.pedir({ fotos.map { Captura(it.jpg(maximo)) } }) { listas, _ ->
+        if (listas != null) listo(listas)
+        else act.avisar("No se pudo guardar la foto", "Prueba con otra o sácala de nuevo.")
+    }
+    val parar = AtomicBoolean()
+    val barra = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 1000
+        progressTintList = ColorStateList.valueOf(NARANJO)
+        keepScreenOn = true
+    }
+    val aviso = AlertDialog.Builder(act).setTitle("Preparando el video…").setCancelable(false)
+        .setView(act.columna { margen(24, 16); poner(barra) })
+        .setNegativeButton("Cancelar") { _, _ -> parar.set(true) }.show()
+    val listas = ArrayList<Captura>()
+    val malas = ArrayList<PorEncuadrar>()
+    act.telefono.aparte({
+        for ((n, f) in fotos.withIndex()) {
+            if (parar.get()) break
+            try {
+                listas += f.video?.achicar { avance ->
+                    act.runOnUiThread { barra.progress = ((n + avance) / fotos.size * 1000).toInt() }
+                    !parar.get()
+                } ?: Captura(f.jpg(maximo))
+            } catch (e: Exception) {
+                if (!parar.get()) Log.w("Pulga", "No se pudo preparar", e)
+                malas += f
+            }
+        }
+    }) {
+        if (!act.isDestroyed) aviso.dismiss()
+        if (parar.get()) return@aparte listas.forEach { it.video?.delete() }
+        if (listas.isNotEmpty()) listo(listas)
+        // Uno recién grabado no está en ninguna otra parte: se puede intentar otra vez.
+        if (malas.isNotEmpty() && !act.isDestroyed) act.preguntar(
+            "No se pudo preparar el video", "Pulga tiene que quedar abierta mientras termina.", "Reintentar") {
+            preparar(act, malas, maximo, listo)
+        }
+    }
 }
 
 /** Una ya guardada. No se vuelve a comprimir: solo cambia lo que se ve. */
@@ -314,32 +371,32 @@ fun encuadrarDeNuevo(act: MainActivity, jpg: ByteArray, marco: Marco, listo: (By
         when {
             act.isDestroyed -> {}
             foto == null -> act.avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
-            else -> encuadrar(act, listOf(foto), marco, false, { listOf(conRecorte(jpg, foto.recorte)) }) { listo(it[0]) }
+            else -> encuadrar(act, listOf(foto), marco, false) { listo(conRecorte(jpg, foto.recorte)) }
         }
     }
 }
 
 private fun encuadrar(
-    act: MainActivity, fotos: List<PorEncuadrar>, marco: Marco, deCamara: Boolean, entregar: () -> List<ByteArray>,
-    listo: (List<ByteArray>) -> Unit,
+    act: MainActivity, fotos: List<PorEncuadrar>, marco: Marco, deCamara: Boolean, listo: () -> Unit,
 ) {
     var actual = 0
     val varias = fotos.size > 1
     lateinit var hoja: Hoja
     val aceptar = act.enlace(if (varias) "Agregar ${fotos.size}" else "Listo") {
         hoja.dismiss()
-        act.telefono.pedir(entregar) { jpgs, _ ->
-            if (jpgs != null) listo(jpgs)
-            else act.avisar("No se pudo guardar la foto", "Prueba con otra o sácala de nuevo.")
-        }
+        listo()
     }
     hoja = object : Hoja(act, "Encuadrar", "Cancelar", aceptar) {
         override fun salir() =
             if (!deCamara) dismiss()
             // La de la galería sigue ahí; esta no está en ninguna otra parte.
-            else act.preguntar("¿Descartar la foto?", "No quedará guardada en el teléfono.", "Descartar") { dismiss() }
+            else act.preguntar(
+                if (fotos[actual].video != null) "¿Descartar el video?" else "¿Descartar la foto?",
+                "No quedará guardada en el teléfono.", "Descartar") { dismiss() }
     }
     val mesa = Mesa(act)
+    val lugar = FrameLayout(act)
+    val pie = act.texto("", 14f, GRIS).apply { gravity = Gravity.CENTER }
     val opciones = act.fila { gravity = Gravity.BOTTOM }
     val tira = act.fila { }
     lateinit var dibujar: () -> Unit
@@ -361,14 +418,21 @@ private fun encuadrar(
 
     dibujar = {
         val f = fotos[actual]
-        mesa.suya = f
-        if (varias) hoja.titulo.text = "${actual + 1} de ${fotos.size}"
+        hoja.titulo.text =
+            if (varias) "${actual + 1} de ${fotos.size}" else if (f.video != null) "Elegir el minuto" else "Encuadrar"
         opciones.removeAllViews()
-        opcion("Girar", Giro(act).apply { layoutParams = LinearLayout.LayoutParams(act.dp(28), act.dp(28)) }, false) {
+        if (f.video != null) opciones.poner(revisar(act, f.video, lugar, pie), 0, peso = 1f)
+        else if (mesa.parent == null) {
+            lugar.removeAllViews()
+            lugar.addView(mesa, LLENO, LLENO)
+            pie.text = "Muévela con un dedo y acércala con dos."
+        }
+        mesa.suya = f
+        if (f.video == null) opcion("Girar", Giro(act).apply { layoutParams = LinearLayout.LayoutParams(act.dp(28), act.dp(28)) }, false) {
             f.girar()
             dibujar()
         }
-        if (marco == Marco.LIBRE) for (forma in Forma.entries) {
+        if (f.video == null && marco == Marco.LIBRE) for (forma in Forma.entries) {
             val elegida = f.forma == forma
             val color = if (elegida) ACENTO else TINTA
             val dibujo = forma.proporcion?.let { p ->
@@ -393,8 +457,10 @@ private fun encuadrar(
                 outlineProvider = ViewOutlineProvider.BACKGROUND
                 clipToOutline = true
                 setImageBitmap(otra.foto)
-                if (i == actual) foreground = act.forma(Color.TRANSPARENT, 10, NARANJO)
-                contentDescription = "Foto ${i + 1} de ${fotos.size}"
+                foreground = LayerDrawable(listOfNotNull(
+                    if (otra.video != null) SenalVideo(act, 26) else null,
+                    if (i == actual) act.forma(Color.TRANSPARENT, 10, NARANJO) else null).toTypedArray())
+                contentDescription = "${if (otra.video != null) "Video" else "Foto"} ${i + 1} de ${fotos.size}"
                 isSelected = i == actual
                 setOnClickListener { actual = i; dibujar() }
             }, 56, 56, antes = if (i == 0) 0 else 8)
@@ -404,8 +470,8 @@ private fun encuadrar(
         setPadding(0, 0, 0, act.dp(12))
         val m = act.resources.configuration
         // Lo que queda después de la barra de arriba y de los controles, para no tener que bajar.
-        poner(mesa, alto = maxOf(240, m.screenHeightDp - if (varias) 300 else 230))
-        poner(act.texto("Muévela con un dedo y acércala con dos.", 14f, GRIS).apply { gravity = Gravity.CENTER })
+        poner(lugar, alto = maxOf(240, m.screenHeightDp - if (varias) 300 else 230))
+        poner(pie, arriba = 4)
         poner(opciones, arriba = 12).setPadding(act.dp(8), 0, act.dp(8), 0)
         if (varias) poner(HorizontalScrollView(act).apply {
             isHorizontalScrollBarEnabled = false
@@ -416,4 +482,37 @@ private fun encuadrar(
     }
     dibujar()
     hoja.abrir()
+}
+
+/** Muestra [v] en [lugar]. Si dura más de lo que cabe, entrega con qué elegir desde dónde. */
+private fun revisar(act: MainActivity, v: VideoOriginal, lugar: FrameLayout, pie: TextView): View {
+    val reproductor = Reproductor(act, v.uri, v.portada, "Video", v.desde)
+    lugar.removeAllViews()
+    lugar.addView(reproductor, FrameLayout.LayoutParams(LLENO, LLENO).apply {
+        setMargins(act.dp(20), act.dp(12), act.dp(20), 0)
+    })
+    val sobra = v.dura - VideoOriginal.MAXIMO
+    fun contar() {
+        pie.text = "Dura ${relojVideo(v.dura)}." +
+            if (sobra > 0) " Se guarda un minuto, desde ${relojVideo(v.desde)}." else ""
+    }
+    contar()
+    if (sobra <= 0) return View(act)
+    return SeekBar(act).apply {
+        max = sobra.toInt()
+        progress = v.desde.toInt()
+        minimumHeight = act.dp(56)
+        progressTintList = ColorStateList.valueOf(NARANJO)
+        thumbTintList = progressTintList
+        contentDescription = "Desde dónde"
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar, ms: Int, suya: Boolean) {
+                v.desde = ms.toLong()
+                contar()
+                if (suya) reproductor.desde(v.desde, sigue = false)
+            }
+            override fun onStartTrackingTouch(b: SeekBar) = reproductor.parar()
+            override fun onStopTrackingTouch(b: SeekBar) = reproductor.desde(v.desde, sigue = true)
+        })
+    }
 }

@@ -46,7 +46,10 @@ const base = (m) => env.MANADAS.bases.get(m.manada).db
 
 /** Lo justo de R2. */
 class Balde extends Map {
-  async put(k, v) { this.set(k, Buffer.from(v)) }
+  async put(k, v) {
+    this.set(k, Buffer.from(await new Response(v).arrayBuffer()))
+    await this.alGuardar?.()
+  }
   async get(k) { return super.has(k) ? { body: super.get(k) } : null }
   async delete(ks) {
     if (this.caido) throw new Error('R2 no contesta')
@@ -467,7 +470,10 @@ test('si la base se reinicia justo en ese momento, se repite el pedido', async (
 
 async function foto(m, metodo, id, bytes, token = m.token) {
   const r = await servidor.fetch(new Request(`https://x/v1/manadas/${m.manada}/fotos/${id}`, {
-    method: metodo, body: bytes, headers: token ? { authorization: `Bearer ${token}` } : {},
+    method: metodo, body: bytes,
+    headers: {
+      ...(token && { authorization: `Bearer ${token}` }), ...(bytes && { 'content-length': `${bytes.length}` }),
+    },
   }), env)
   return { estado: r.status, bytes: Buffer.from(await r.arrayBuffer()) }
 }
@@ -549,4 +555,58 @@ test('las fotos tienen un tamaño y un espacio máximos', async () => {
   assert.equal((await foto(a, 'PUT', randomUUID(), jpg)).estado, 413)
   // Volver a subir la misma no cuenta dos veces.
   assert.equal((await foto(a, 'PUT', id, jpg)).estado, 200)
+})
+
+test('un video pesa más que una foto y no le quita su lugar', async () => {
+  const a = await dueno()
+  const id = randomUUID()
+  const video = randomBytes(5_000_000)
+  assert.equal((await foto(a, 'PUT', id, video)).estado, 413)
+  assert.equal((await foto(a, 'PUT', `${id}-video`, video)).estado, 200)
+  assert.deepEqual((await foto(a, 'GET', `${id}-video`)).bytes, video)
+  assert.equal((await foto(a, 'PUT', `${randomUUID()}-video`, Buffer.alloc(25_000_001))).estado, 413)
+  assert.equal((await foto(a, 'PUT', `${randomUUID()}-video`, Buffer.alloc(0))).estado, 400)
+  base(a).prepare('INSERT INTO fotos VALUES (?, ?, ?)').run('relleno-1-video', a.persona, 1_994_999_990)
+  assert.equal((await foto(a, 'PUT', `${randomUUID()}-video`, jpg)).estado, 413)
+  assert.equal((await foto(a, 'PUT', id, jpg)).estado, 200)
+})
+
+test('al borrar la portada se borra también su video', async () => {
+  const a = await dueno()
+  const [b, c] = [await sumar(a, 'cuidador'), await sumar(a, 'cuidador')]
+  // Las que tienen los dos y la que alcanzó a subir solo el video.
+  for (const partes of [['', '-video'], ['-video']]) {
+    const id = randomUUID()
+    for (const p of partes) await foto(b, 'PUT', id + p, jpg)
+    assert.equal((await foto(c, 'DELETE', id)).estado, 403)
+    assert.equal(env.FOTOS.size, partes.length)
+    assert.equal((await foto(b, 'DELETE', id)).estado, 200)
+    assert.equal((await foto(a, 'GET', `${id}-video`)).estado, 404)
+    await sonarAlarma(a)
+    assert.equal(env.FOTOS.size, 0)
+  }
+})
+
+test('un video que se borra mientras sube no queda guardado', async () => {
+  const a = await dueno()
+  const id = randomUUID()
+  env.FOTOS.alGuardar = async () => {
+    env.FOTOS.alGuardar = null
+    await foto(a, 'DELETE', id)
+    await sonarAlarma(a)
+    // Lo que llegó después de que R2 borrara.
+    env.FOTOS.set(`${a.manada}/${id}-video`, jpg)
+  }
+  await foto(a, 'PUT', `${id}-video`, jpg)
+  await sonarAlarma(a)
+  assert.equal(env.FOTOS.size, 0)
+})
+
+test('un video cortado por un reinicio no se repite: lo manda de nuevo el teléfono', async () => {
+  const a = await dueno()
+  const { get } = env.MANADAS
+  env.MANADAS.get = () => ({ fetch: async () => { throw new Error('reset') } })
+  assert.equal((await foto(a, 'PUT', `${randomUUID()}-video`, jpg)).estado, 500)
+  env.MANADAS.get = get
+  assert.equal((await foto(a, 'PUT', `${randomUUID()}-video`, jpg)).estado, 200)
 })

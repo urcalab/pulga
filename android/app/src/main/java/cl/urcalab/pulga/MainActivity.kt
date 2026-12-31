@@ -26,6 +26,8 @@ import android.widget.ScrollView
 /** Para una foto que, si el teléfono cierra Pulga mientras se saca, no se puede guardar en otra parte. */
 const val SOLO_AQUI = ""
 
+enum class Origen { FOTO, VIDEO, GALERIA }
+
 class MainActivity : Activity() {
     val pulga get() = app.pulga
     val telefono get() = app.telefono
@@ -246,7 +248,7 @@ class MainActivity : Activity() {
 
     // Fotos
 
-    private var alElegir: ((List<ByteArray>) -> Unit)? = null
+    private var alElegir: ((List<Captura>) -> Unit)? = null
     private var maximo = FotoHecho.LADO
     private var marco = Marco.LIBRE
     private var cuantas = 1
@@ -258,37 +260,48 @@ class MainActivity : Activity() {
         estado.putString("hecho", deHecho)
     }
 
-    /** Las trae de la [camara] o de la galería y las hace encuadrar. */
+    /** Las trae de [origen] y las hace encuadrar. De la galería, [conVideo] ofrece también los videos. */
     fun pedirFotos(
-        camara: Boolean, maximo: Int, cuantas: Int = 1, hecho: String? = null, marco: Marco = Marco.LIBRE,
-        listo: (List<ByteArray>) -> Unit,
+        origen: Origen, maximo: Int, cuantas: Int = 1, hecho: String? = null, marco: Marco = Marco.LIBRE,
+        conVideo: Boolean = false, listo: (List<Captura>) -> Unit,
     ) {
         alElegir = listo
         deHecho = hecho
         this.maximo = maximo
         this.marco = marco
         this.cuantas = cuantas
-        val i = if (camara) {
-            FotoTemporal.archivo(this).delete()
-            Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, FotoTemporal.URI).apply {
-                clipData = ClipData.newRawUri(null, FotoTemporal.URI)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else {
-            Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, cuantas > 1)
+        val i = when (origen) {
+            Origen.FOTO -> camara(MediaStore.ACTION_IMAGE_CAPTURE, FotoTemporal.FOTO)
+            Origen.VIDEO -> camara(MediaStore.ACTION_VIDEO_CAPTURE, FotoTemporal.VIDEO)
+                .putExtra(MediaStore.EXTRA_DURATION_LIMIT, (VideoOriginal.MAXIMO / 1000).toInt())
+                .putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+            Origen.GALERIA ->
+                Intent(Intent.ACTION_GET_CONTENT).setType(if (conVideo) "*/*" else "image/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, cuantas > 1).apply {
+                        if (conVideo) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                    }
         }
         try {
-            startActivityForResult(i, if (camara) CAMARA else GALERIA)
+            startActivityForResult(i, origen.ordinal)
         } catch (_: ActivityNotFoundException) {
             avisar("No se pudo abrir", "Este teléfono no tiene una app para eso.")
         }
     }
 
+    private fun camara(accion: String, uri: Uri): Intent {
+        FotoTemporal.archivo(this, uri).delete()
+        return Intent(accion).putExtra(MediaStore.EXTRA_OUTPUT, uri).apply {
+            clipData = ClipData.newRawUri(null, uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
     override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
+        val origen = Origen.entries.getOrNull(codigo) ?: return
+        val deCamara = origen != Origen.GALERIA
         // La cámara ocupa mucha memoria y el teléfono puede haber cerrado Pulga mientras tanto: la
         // foto de algo ya marcado o de un paseo en curso igual se guarda.
-        if (alElegir == null && codigo == CAMARA) {
+        if (alElegir == null && deCamara) {
             val hecho = pulga.hogar?.get(deHecho)?.let(::Hecho)
             if (hecho != null) alElegir = { pulga.agregarFotos(it, hecho) }
             else if (deHecho == null && pulga.paseo != null) alElegir = { pulga.agregarFotos(it) }
@@ -298,17 +311,28 @@ class MainActivity : Activity() {
         deHecho = null
         if (resultado != RESULT_OK) return
         val uris = when {
-            codigo == CAMARA -> listOf(FotoTemporal.URI)
+            origen == Origen.FOTO -> listOf(FotoTemporal.FOTO)
+            // Hay cámaras que lo dejan donde ellas quieren.
+            origen == Origen.VIDEO ->
+                if (FotoTemporal.archivo(this, FotoTemporal.VIDEO).length() > 0) listOf(FotoTemporal.VIDEO)
+                else listOfNotNull(datos?.data)
             datos?.clipData != null -> datos.clipData!!.run { (0 until itemCount).map { getItemAt(it).uri } }
             else -> listOfNotNull(datos?.data)
         }.take(cuantas)
         val (tope, forma) = maximo to marco
-        telefono.pedir({ uris.mapNotNull { runCatching { abrirFoto(it) }.getOrNull() } }) { fotos, _ ->
-            FotoTemporal.archivo(this).delete()
-            if (isDestroyed) return@pedir
-            if (!fotos.isNullOrEmpty()) encuadrar(this, fotos, forma, tope, codigo == CAMARA, listo)
-            if ((fotos?.size ?: 0) < uris.size) avisar("No se pudo abrir la foto", "Prueba con otra o sácala de nuevo.")
+        telefono.aparte({ uris.mapNotNull { runCatching { abrir(it) }.getOrNull() } }) { fotos ->
+            FotoTemporal.archivo(this, FotoTemporal.FOTO).delete()
+            if (isDestroyed) return@aparte
+            if (!fotos.isNullOrEmpty()) encuadrar(this, fotos, forma, tope, deCamara, listo)
+            if (uris.isEmpty() || (fotos?.size ?: 0) < uris.size) avisar(
+                if (origen == Origen.FOTO) "No se pudo abrir la foto" else "No se pudo abrir", "Prueba con otra o sácala de nuevo.")
         }
+    }
+
+    private fun abrir(uri: Uri): Elegida {
+        if (contentResolver.getType(uri)?.startsWith("video/") != true) return Elegida(abrirFoto(uri))
+        val video = VideoOriginal(this, uri)
+        return Elegida(video.portada, video)
     }
 
     /** Derecha y no más grande de lo que hace falta para encuadrarla. */
@@ -342,8 +366,6 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val CAMARA = 1
-        const val GALERIA = 2
         const val SEMANA = 7
     }
 }

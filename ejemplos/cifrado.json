@@ -19,5 +19,11 @@
     "id": "0c5e7b1a-3d52-4c0e-8f55-9f1f2a7d6b10",
     "jpg": "/9j/4AECA//Z",
     "contenido": "FBUWFxgZGhscHR4fbSGjZ8Q+ZpNdpZfT+rqUTPdZlOtOXy3Cng=="
+  },
+  "video": {
+    "id": "foto-7d0c",
+    "trozo": 1048576,
+    "mp4": "dW4gdmlkZW8gZGUgbWVudGlyYSDwn46s",
+    "contenido": "ZGVmZ2hpamtsbW5vJ84QxxGB3oE6FCBhOAOCO1xp4FfAJn9PwqK42eXt4o0oPx1GMPruWw=="
   }
 }

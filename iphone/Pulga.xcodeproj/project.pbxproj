@@ -41,6 +41,7 @@
 		8A056634CC7F5BBE074A3B53 /* Claves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F904C5E7A21839B86187287 /* Claves.swift */; };
 		8C71F8B5BD49ABCF700C8CDC /* PulgaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD7079C9E36A86230152D6B1 /* PulgaApp.swift */; };
 		8D163048321FC55195D36BB6 /* ServiciosTelefono.swift in Sources */ = {isa = PBXBuildFile; fileRef = 677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */; };
+		8DAF66485E9940D60609B747 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709644AC995CCD2B69AAFE41 /* Video.swift */; };
 		A206F77949D78AFB15D86871 /* Agenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E8076D25EFEF0B6B531C24 /* Agenda.swift */; };
 		A2486EB6A5FD5A84FEC7A944 /* Bienvenida.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32082574CEEAAE23814E259C /* Bienvenida.swift */; };
 		AE7CE0A6D1D6EB67773BAA38 /* Estado.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0985ACBB577D5B3921DC3F4 /* Estado.swift */; };
@@ -123,6 +124,7 @@
 		61AECD15F846142AEADACB6D /* PulgaAvisos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulgaAvisos.swift; sourceTree = "<group>"; };
 		6274644A1B2C7F28BF27650F /* Pulga.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Pulga.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiciosTelefono.swift; sourceTree = "<group>"; };
+		709644AC995CCD2B69AAFE41 /* Video.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
 		71A08680CD6A93AA49D69C64 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7497E722BF36C3EBE388E2B0 /* Enlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enlace.swift; sourceTree = "<group>"; };
 		7AE8603E92FD6FD4E10BED49 /* Comun.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Comun.xcassets; sourceTree = "<group>"; };
@@ -194,6 +196,7 @@
 				967F8B4049A082EBBCF22D0F /* Fotos.swift */,
 				544F182E1DDA2FF93F06FDCE /* Red.swift */,
 				677332799FBDFD8AF86DA160 /* ServiciosTelefono.swift */,
+				709644AC995CCD2B69AAFE41 /* Video.swift */,
 			);
 			path = Servicios;
 			sourceTree = "<group>";
@@ -525,6 +528,7 @@
 				B09CC36704881D10DD1126EA /* Salud.swift in Sources */,
 				8D163048321FC55195D36BB6 /* ServiciosTelefono.swift in Sources */,
 				342F1431C27C63F5322CC4FA /* Textos.swift in Sources */,
+				8DAF66485E9940D60609B747 /* Video.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -628,7 +632,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 37AKWW8NZ2;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -648,7 +652,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.7.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -742,7 +746,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 37AKWW8NZ2;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -756,7 +760,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.7.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

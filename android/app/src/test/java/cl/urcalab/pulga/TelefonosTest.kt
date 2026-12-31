@@ -115,7 +115,7 @@ class TelefonosTest {
         val desayuno = cami.hogar!!.hechos[0]
         cami.agregarFotos(listOf(jpg), desayuno)
         ahora = hora(8, 15)
-        cami.anotar(Clase.OTRA, "Vomitó", listOf(jpg, otra))
+        cami.anotar(Clase.OTRA, "Vomitó", listOf(jpg, otra).map { Captura(it) })
         cami.sincronizar()
         assertEquals(
             listOf(
@@ -174,7 +174,7 @@ class TelefonosTest {
         ahora = hora(9)
         val tarea = leo.hogar!!.tareas(ahora.dia(), ahora)[0]
         val d = leo.detalles(tarea).conHora("08:10").copy(persona = ema.yo!!.id, nota = "Con calma")
-        leo.marcar(tarea, d, listOf(jpg))
+        leo.marcar(tarea, d, listOf(Captura(jpg)))
         leo.sincronizar()
         assertEquals(listOf("duenos: Leo anotó algo de Luna | Desayuno · 1 foto · Con calma"), salieron())
         assertEquals("08:10 · Ema · Con calma", leo.hogar!!.detalle(leo.hogar!!.hechos[0]))
@@ -233,6 +233,131 @@ class TelefonosTest {
         leo.devolver(leo.hogar!!.quitadas(ahora.dia())[0], ahora.dia())
         leo.sincronizar()
         assertEquals(emptyList<String>(), salieron())
+    }
+
+    // Videos
+
+    /** Más de un trozo, para que no baste con el primero. */
+    private val video = ByteArray(2_500_000) { (it / 7).toByte() }
+    private fun captura() = Captura(jpg, archivo(video))
+    private fun Pulga.subir() { sincronizar(); subirVideos() }
+    private fun videosArriba() = servidor.fotos.keys.count { it.endsWith("-video") }
+
+    @Test fun unVideoLlegaCifradoALosDemas() {
+        manada()
+        salieron()
+        cami.empezarPaseo()
+        val origen = captura()
+        cami.agregarFotos(listOf(origen, Captura(otra)))
+        // No queda una copia dando vueltas, y se puede ver antes de terminar el paseo.
+        assertFalse(origen.video!!.exists())
+        assertEquals(listOf(true, false), cami.paseo!!.fotos.map(cami::esVideo))
+        cami.subir()
+        assertEquals(0, servidor.fotos.size)
+        cami.terminarPaseo(pipi = false, popo = false, nota = null)
+        cami.sincronizar()
+        assertEquals(listOf("duenos: Cami paseó a Luna | 1 foto y 1 video"), salieron())
+        leo.sincronizar()
+        val (suyo, foto) = leo.ids(leo.hogar!!.hechos[0]).sortedByDescending(leo::esVideo)
+        assertEquals(listOf(true, false), listOf(suyo, foto).map(leo::esVideo))
+        cami.subirVideos()
+        assertEquals(setOf(suyo, foto, "$suyo-video"), servidor.fotos.keys.toSet())
+        assertEquals(video.size + 3 * 28, servidor.fotos["$suyo-video"]!!.second.size)
+        assertArrayEquals(video, leo.video(suyo)!!.readBytes())
+        // Ya visto, no necesita señal. Y el de quien lo grabó sigue en su teléfono.
+        servidor.sinSenal = true
+        for (p in listOf(leo, cami)) assertArrayEquals(video, p.video(suyo)!!.readBytes())
+        assertNull(ema.video(suyo))
+    }
+
+    @Test fun loQueSeMarcaNoEsperaAlVideo() {
+        manada()
+        leo.anotar(Clase.OTRA, null, listOf(captura()))
+        leo.sincronizar()
+        var llego = false
+        servidor.alSubir = {
+            // A medio subir, algo nuevo sale igual.
+            leo.anotar(Clase.COMIDA, null, emptyList())
+            leo.sincronizar()
+            ema.sincronizar()
+            llego = ema.hogar!!.hechos.size == 2
+        }
+        leo.subirVideos()
+        assertTrue(llego)
+    }
+
+    @Test fun alBorrarUnVideoSeBorraEnTodasPartes() {
+        manada()
+        cami.anotar(Clase.OTRA, null, listOf(captura()))
+        cami.subir()
+        assertEquals(2, servidor.fotos.size)
+        ema.sincronizar()
+        val id = ema.hogar!!.fotos[0].id
+        assertNotNull(ema.video(id))
+        cami.borrar(id)
+        cami.sincronizar()
+        ema.sincronizar()
+        assertEquals(0, servidor.fotos.size)
+        for (p in listOf(cami, ema)) assertNull(p.video(id))
+    }
+
+    @Test fun unVideoQueOtroBorraMientrasSubiaNoQuedaEnElServidor() {
+        manada()
+        cami.anotar(Clase.OTRA, null, listOf(captura()))
+        val id = cami.hogar!!.fotos[0].id
+        cami.sincronizar()
+        servidor.alSubir = {
+            leo.sincronizar()
+            leo.borrar(id)
+            leo.sincronizar()
+            cami.sincronizar()
+            // Lo que estaba en camino alcanza a llegar después de que lo borraran.
+            servidor.fotos["$id-video"] = "cami" to byteArrayOf(1)
+        }
+        cami.subirVideos()
+        assertEquals(setOf("$id-video"), servidor.fotos.keys.toSet())
+        servidor.fotos["$id-video"] = cami.yo!!.id to byteArrayOf(1)
+        cami.sincronizar()
+        assertEquals(0, servidor.fotos.size)
+    }
+
+    @Test fun sinEspacioParaVideosNoInsisteHastaQueSeBorreUno() {
+        manada()
+        leo.anotar(Clase.OTRA, null, listOf(captura()))
+        leo.subir()
+        leo.anotar(Clase.COMIDA, null, listOf(captura()))
+        servidor.sinSenal = true
+        leo.subir()
+        assertFalse(leo.videosLlenos)
+        servidor.sinSenal = false
+        servidor.sinEspacio = true
+        leo.subir()
+        assertTrue(leo.videosLlenos)
+        assertEquals(Conexion.AL_DIA, leo.conexion)
+        servidor.sinEspacio = false
+        leo.subir()
+        assertEquals(1, videosArriba())
+        leo.borrar(leo.hogar!!.fotos[0].id)
+        leo.subir()
+        assertFalse(leo.videosLlenos)
+        assertEquals(1, videosArriba())
+        assertEquals(2, servidor.fotos.size)
+    }
+
+    @Test fun descartarElPaseoBorraSusVideos() {
+        val c = carpeta()
+        val otro = telefono(c)
+        otro.crearHogar(datos("nombre" to "Luna"), "Leo")
+        otro.empezarPaseo()
+        otro.agregarFotos(listOf(captura(), captura()))
+        val a = Almacen(c)
+        val h = otro.hogar!!.id
+        val ids = otro.paseo!!.fotos
+        assertEquals(ids.sorted(), a.fotosGuardadas(h).sorted())
+        otro.quitarFotoDelPaseo(ids[0])
+        assertEquals(listOf(false, true), ids.map { a.video(it, h) != null })
+        otro.descartarPaseo()
+        assertNull(a.video(ids[1], h))
     }
 
     @Test fun dosPersonasSumanFotosAlMismoPaseoSinPisarse() {

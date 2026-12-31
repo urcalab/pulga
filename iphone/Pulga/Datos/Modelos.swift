@@ -194,10 +194,18 @@ struct Quitada: Vista {
 /// Una foto de algo que se hizo. El registro dice de qué; la imagen va aparte, en un
 /// archivo con el mismo id. Es un registro por foto para que dos personas puedan
 /// sumar a lo mismo sin pisarse.
+///
+/// Un video es una foto, su portada, con el video en otro archivo. Las versiones que no
+/// conocen los videos muestran la portada.
 struct FotoHecho: Vista {
   let r: Registro
   var hecho: String? { r.texto("hecho") }
   var persona: String? { r.texto("persona") }
+  var esVideo: Bool { r.si("video") }
+
+  /// El nombre del archivo del video.
+  static func delVideo(_ id: String) -> String { id + sufijo }
+  static let sufijo = "-video"
 
   /// Ancho dividido en alto, para dejarle su lugar antes de que llegue.
   var proporcion: Double? { r.decimal("proporcion") }
@@ -208,6 +216,13 @@ struct FotoHecho: Vista {
 
   static let maximas = 10
   static let lado: CGFloat = 1600
+}
+
+/// Una foto que todavía no se guarda, o un video con su portada.
+struct Captura: Equatable {
+  let jpg: Data
+  /// Ya comprimido. Al guardarlo se mueve de ahí.
+  var video: URL?
 }
 
 struct Salud: Vista {

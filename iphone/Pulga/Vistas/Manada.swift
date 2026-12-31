@@ -85,6 +85,13 @@ struct PantallaManada: View {
         )
         .font(.footnote).foregroundStyle(Color.rojo).sinLinea()
       }
+      if pulga.videosLlenos {
+        Label(
+          "No caben más videos. Los nuevos quedan solo en este teléfono hasta que borren algunos antiguos.",
+          systemImage: "exclamationmark.triangle.fill"
+        )
+        .font(.footnote).foregroundStyle(Color.rojo).sinLinea()
+      }
     }
   }
 

@@ -146,6 +146,32 @@ class DatosTest {
         assertNull(c.abrirFoto(byteArrayOf(1, 2, 3), id))
     }
 
+    @Test fun unVideoCifradoPorFueraSeLeeIgual() {
+        val e = ejemplo("cifrado.json")
+        val v = e.getJSONObject("video")
+        val c = Cifrado(e.getString("clave"), e.getString("hogar"))
+        val id = v.getString("id")
+        val b64 = java.util.Base64.getDecoder()
+        val mp4 = b64.decode(v.getString("mp4"))
+        val salida = temporal()
+        fun abrir(d: ByteArray, id: String): ByteArray? =
+            runCatching { c.abrirVideo(archivo(d), salida, id); salida.readBytes() }.getOrNull()
+        fun cerrar(d: ByteArray): ByteArray { c.cerrarVideo(archivo(d), salida, id); return salida.readBytes() }
+        assertArrayEquals(mp4, abrir(b64.decode(v.getString("contenido")), id))
+        assertNull(abrir(cerrar(mp4), "otro-video"))
+        assertNull(abrir(ByteArray(0), id))
+
+        // De varios trozos: completo sí; sin el último, desordenado o cambiado, no.
+        val trozo = v.getInt("trozo")
+        val largo = ByteArray(trozo * 2 + 5) { (it / 3).toByte() }
+        val cerrado = cerrar(largo)
+        assertEquals(largo.size + 3 * 28, cerrado.size)
+        assertArrayEquals(largo, abrir(cerrado, id))
+        val uno = trozo + 28
+        assertNull(abrir(cerrado.copyOf(uno * 2), id))
+        assertNull(abrir(cerrado.copyOfRange(uno, uno * 2) + cerrado.copyOf(uno) + cerrado.copyOfRange(uno * 2, cerrado.size), id))
+    }
+
     @Test fun unaFotoConUnNombreRaroNoSeUsa() {
         val h = Hogar()
         h.poner(Tipo.HECHO, "paseo-0001", datos("clase" to "paseo"))

@@ -44,7 +44,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Para sacarle fotos a tu mascota y a su carnet de vacunas, y para escanear una invitación.</string>
+	<string>Para sacarle fotos y videos a tu mascota, para la foto de su carnet de vacunas y para escanear una invitación.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Para que los videos de tu mascota queden con sonido.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

@@ -20,6 +20,10 @@ class Ajustes(
     var fichasPorBorrar: List<String> = emptyList(),
 )
 
+/** Para un video a medio hacer. Los que quedan botados se borran al volver a abrir la app, ver [App]. */
+fun temporal(): File = File.createTempFile("pulga", ".$TEMPORAL")
+const val TEMPORAL = "video"
+
 data class FichaEnviada(val secreto: String, val contenido: String)
 
 /**
@@ -94,13 +98,33 @@ class Almacen(private val carpeta: File, private val cache: File = File(carpeta,
 
     fun fotoSubida(id: String, hogar: String) { File(sinSubir(hogar), id).delete() }
 
-    fun borrarFoto(id: String, hogar: String) {
-        File(sinSubir(hogar), id).delete()
-        File(subidas(hogar), id).delete()
+    /** El video de una portada, si está en el teléfono. */
+    fun video(id: String, hogar: String): File? =
+        listOf(sinSubir(hogar), subidas(hogar)).map { File(it, FotoHecho.delVideo(id)) }.firstOrNull { it.exists() }
+
+    /** Lo mueve desde [origen]: no queda copia allá. */
+    fun guardarVideo(origen: File, id: String, hogar: String, subido: Boolean = false) {
+        val destino = File(if (subido) subidas(hogar) else sinSubir(hogar), FotoHecho.delVideo(id))
+        Files.createDirectories(destino.parentFile!!.toPath())
+        Files.move(origen.toPath(), destino.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
-    fun fotosSinSubir(hogar: String) = sinSubir(hogar).list().orEmpty().sorted()
-    fun fotosGuardadas(hogar: String) = fotosSinSubir(hogar) + subidas(hogar).list().orEmpty().sorted()
+    /** Con su video, si tiene. */
+    fun borrarFoto(id: String, hogar: String) {
+        for (c in listOf(sinSubir(hogar), subidas(hogar))) {
+            File(c, id).delete()
+            File(c, FotoHecho.delVideo(id)).delete()
+        }
+    }
+
+    fun fotosSinSubir(hogar: String) = nombres(sinSubir(hogar)).filter { !it.endsWith(FotoHecho.SUFIJO) }
+    /** Los ids de sus portadas. */
+    fun videosSinSubir(hogar: String) =
+        nombres(sinSubir(hogar)).filter { it.endsWith(FotoHecho.SUFIJO) }.map { it.removeSuffix(FotoHecho.SUFIJO) }
+    fun fotosGuardadas(hogar: String) =
+        (nombres(sinSubir(hogar)) + nombres(subidas(hogar))).map { it.removeSuffix(FotoHecho.SUFIJO) }.distinct()
+
+    private fun nombres(c: File) = c.list().orEmpty().sorted()
 
     private fun escribir(destino: File, json: JSONObject) = escribir(destino, json.toString().toByteArray())
 

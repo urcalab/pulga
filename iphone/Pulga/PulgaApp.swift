@@ -4,6 +4,18 @@ import SwiftUI
 /// Lo que iOS solo entrega por aquí: a dónde mandar las notificaciones y las que
 /// llegan para sincronizar en silencio.
 final class Delegado: NSObject, UIApplicationDelegate {
+  /// Los videos que quedaron a medio hacer si la app se cerró de golpe.
+  func application(
+    _ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    let f = FileManager.default
+    let quedaron = try? f.contentsOfDirectory(at: f.temporaryDirectory, includingPropertiesForKeys: [.isRegularFileKey])
+    for u in quedaron ?? [] where (try? u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+      try? f.removeItem(at: u)
+    }
+    return true
+  }
+
   func application(
     _ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data
   ) {
@@ -51,6 +63,7 @@ struct PulgaApp: App {
     // corre lo decide iOS.
     .backgroundTask(.appRefresh(PulgaApp.tarea)) {
       await pulga.sincronizar()
+      await pulga.subirVideos()
       await PulgaApp.agendar()
     }
   }
@@ -135,6 +148,7 @@ struct Raiz: View {
     permiso = app.beginBackgroundTask(expirationHandler: soltar)
     Task {
       await pulga.sincronizar()
+      await pulga.subirVideos()
       if permiso != .invalid { soltar() }
     }
   }

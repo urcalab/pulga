@@ -1,5 +1,6 @@
 package cl.urcalab.pulga
 
+import java.io.File
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -176,13 +177,21 @@ class FotoHecho(r: Registro) : Vista(r) {
     val recorte get() = Recorte.leer(r.texto("encuadre"))
     /** Cuándo se sumó. Encuadrarla de nuevo no la cambia de lugar. */
     val puesta get() = r.texto("puesta")?.let(Marca::leer) ?: r.marca
+    /** Si lo es, la imagen es su portada y el video va en otro archivo, ver [delVideo]. */
+    val esVideo get() = r.si("video")
 
     companion object {
+        /** Los videos también cuentan. */
         const val MAXIMAS = 10
+        const val SUFIJO = "-video"
+        fun delVideo(id: String) = id + SUFIJO
         const val LADO = 1600
         val NOMBRE = Regex("[A-Za-z0-9-]{8,80}")
     }
 }
+
+/** Una foto o, si trae [video], la portada de uno. */
+class Captura(val jpg: ByteArray, val video: File? = null)
 
 class Salud(r: Registro) : Vista(r) {
     val clase get() = ClaseSalud.leer(r.texto("clase"))

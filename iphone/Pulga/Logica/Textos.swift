@@ -67,7 +67,10 @@ extension Hogar {
   }
 
   func cuantasFotos(_ h: Hecho) -> String? {
-    let n = fotos(de: h.id).count
-    return n == 0 ? nil : n == 1 ? "1 foto" : "\(n) fotos"
+    let suyas = fotos(de: h.id)
+    let videos = suyas.filter(\.esVideo).count
+    let partes = [(suyas.count - videos, "foto"), (videos, "video")]
+      .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
+    return partes.isEmpty ? nil : partes.joined(separator: " y ")
   }
 }
